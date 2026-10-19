@@ -33,12 +33,15 @@ Feature: Edited forum posts handle tags correctly
       | Message | Student post message |
       | Tags    | Tag1                 |
     Then I should see "Tag1" in the ".tag_list" "css_element"
-    And I click on "Edit" "link" in the "//div[@aria-label='Student post subject by Student 1']" "xpath_element"
+    And I click on "Edit" "link" in the "Student post subject by Student 1" "mod_forum > Post"
     Then I should see "Tag1" in the ".form-autocomplete-selection" "css_element"
 
   @javascript
   Scenario: Forum post edition of standard tags works as expected
-    Given the following "tags" exist:
+    Given the following "mod_forum > posts" exist:
+      | user     | parentsubject        | subject                  | message           |
+      | student1 | Teacher post subject | Re: Teacher post subject | The student reply |
+    And the following "tags" exist:
       | name | isstandard |
       | OT1  | 1          |
       | OT2  | 1          |
@@ -52,13 +55,13 @@ Feature: Edited forum posts handle tags correctly
     And I should see "OT2" in the ".form-autocomplete-suggestions" "css_element"
     And I should see "OT3" in the ".form-autocomplete-suggestions" "css_element"
     And I reply "Teacher post subject" post from "Test forum name" forum with:
-      | Subject | Student post subject |
-      | Message | Student post message |
-      | Tags | OT1, OT3 |
+      | Subject | Re: Teacher post subject |
+      | Message | The teacher reply        |
+      | Tags    | OT1, OT3                 |
     Then I should see "OT1" in the ".tag_list" "css_element"
     And I should see "OT3" in the ".tag_list" "css_element"
     And I should not see "OT2" in the ".tag_list" "css_element"
-    And I click on "Edit" "link" in the "//div[@aria-label='Student post subject by Teacher 1']" "xpath_element"
+    And I click on "Edit" "link" in the "Re: Teacher post subject by Teacher 1" "mod_forum > Post"
     And I should see "OT1" in the ".form-autocomplete-selection" "css_element"
     And I should see "OT3" in the ".form-autocomplete-selection" "css_element"
     And I should not see "OT2" in the ".form-autocomplete-selection" "css_element"

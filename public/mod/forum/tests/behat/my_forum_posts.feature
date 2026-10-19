@@ -26,7 +26,7 @@ Feature: A user can view their posts and discussions
     And I log in as "student1"
     When I follow "Profile" in the user menu
     And I follow "Forum posts"
-    Then I should see "How awesome is this forum discussion?"
+    Then I should see "How awesome is this forum discussion?" in the "Forum discussion 1 by Student 1" "mod_forum > Post"
     And I should see "Actually, I've seen better."
     And I follow "Profile" in the user menu
     And I follow "Forum discussions"
