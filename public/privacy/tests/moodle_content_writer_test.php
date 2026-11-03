@@ -1272,6 +1272,28 @@ final class moodle_content_writer_test extends advanced_testcase {
         ];
     }
 
+    /**
+     * The HTML index declares the user's preferred language.
+     */
+    public function test_export_html_language(): void {
+        $this->resetAfterTest();
+
+        $langdir = make_upload_directory('lang/de');
+        copy(self::get_fixture_path('core', 'langtest/de/langconfig.php'), $langdir . '/langconfig.php');
+        get_string_manager()->reset_caches(true);
+
+        $user = $this->getDataGenerator()->create_user(['lang' => 'de']);
+        $this->setUser($user);
+
+        $writer = $this->get_writer_instance()
+            ->set_context(\context_user::instance($user->id))
+            ->export_data([], $user);
+        $files = $this->fetch_exported_content($writer);
+        $index = self::loadHTML($files->getChild('index.html')->getContent());
+
+        $this->assertSame('de', $index->documentElement->getAttribute('lang'));
+    }
+
     public function test_export_html_functions(): void {
         $this->resetAfterTest();
 
