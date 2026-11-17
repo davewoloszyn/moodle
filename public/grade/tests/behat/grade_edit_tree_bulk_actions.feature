@@ -197,8 +197,12 @@ Feature: Teachers can perform bulk actions on grade items and categories in the 
     And "Category 3" "list_item" in the "Move items" "dialogue" should not be visible
     And "Expand" "link" should exist in the "Category 2" "list_item"
     And the page should meet accessibility standards with "wcag131, wcag141, wcag412" extra tests
-    And the focused element is "Category 1" "list_item" in the "Move items" "dialogue"
+    # Collapsing keeps the focus on the category.
+    And the focused element is "Category 2" "list_item" in the "Move items" "dialogue"
     And "Collapse" "link" should exist in the "Category 2" "list_item"
+    # A second left key on a collapsed category moves the focus to its parent.
+    And I press the left key
+    And the focused element is "Category 1" "list_item" in the "Move items" "dialogue"
     # Collapse "Category 1" category.
     And I press the left key
     And "Course" "list_item" in the "Move items" "dialogue" should be visible
@@ -206,14 +210,17 @@ Feature: Teachers can perform bulk actions on grade items and categories in the 
     And "Category 2" "list_item" in the "Move items" "dialogue" should not be visible
     And "Category 3" "list_item" in the "Move items" "dialogue" should not be visible
     And "Expand" "link" should exist in the "Category 1" "list_item"
-    And I press the down key
-    # Expand "Category 1" category.
+    And the focused element is "Category 1" "list_item" in the "Move items" "dialogue"
+    # Expand "Category 1" category. The focus stays on the category.
     And I press the right key
     And "Course" "list_item" in the "Move items" "dialogue" should be visible
     And "Category 1" "list_item" in the "Move items" "dialogue" should be visible
     And "Category 2" "list_item" in the "Move items" "dialogue" should be visible
     And "Category 3" "list_item" in the "Move items" "dialogue" should not be visible
     And "Collapse" "link" should exist in the "Category 1" "list_item"
+    And the focused element is "Category 1" "list_item" in the "Move items" "dialogue"
+    # A second right key on an expanded category moves the focus to its first child.
+    And I press the right key
     And the focused element is "Category 2" "list_item" in the "Move items" "dialogue"
     # Expand "Category 2" category.
     And I press the right key
