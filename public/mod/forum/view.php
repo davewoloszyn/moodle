@@ -255,6 +255,22 @@ switch ($forum->get_type()) {
         }
         break;
     default:
+        // Mount the React discussion list for the list forum types.
+        // TODO MDL-90470 Remove the old list for these types once the React list is complete.
+        if (in_array($forum->get_type(), ['general', 'eachuser', 'qanda', 'news'], true)) {
+            echo \core\output\html_writer::react_component(
+                '@moodle/lms/mod_forum/discussionlist/DiscussionList',
+                [
+                    'forumId' => $forum->get_id(),
+                    'cmId' => (int) $cm->id,
+                    'contextId' => $forum->get_context()->id,
+                    'type' => $forum->get_type(),
+                    'sortOrder' => (int) $sortorder,
+                    'page' => max(0, (int) $pageno),
+                    'groupId' => (int) $groupid,
+                ],
+            );
+        }
         $discussionsrenderer = $rendererfactory->get_discussion_list_renderer($forum);
         echo $discussionsrenderer->render($USER, $cm, $groupid, $sortorder, $pageno, $pagesize, $displaymode, false);
 }
