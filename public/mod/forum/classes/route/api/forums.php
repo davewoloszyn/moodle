@@ -24,6 +24,7 @@ use core\router\response\access_denied_response;
 use core\router\require_login;
 use core\router\route;
 use core\router\schema\example;
+use core\router\schema\objects\array_of_things;
 use core\router\schema\objects\schema_object;
 use core\router\schema\objects\scalar_type;
 use core\router\schema\parameters\query_parameter;
@@ -31,6 +32,7 @@ use core\router\schema\response\content\json_media_type;
 use core\router\schema\response\payload_response;
 use core\router\schema\response\response;
 use core\router\scope\scopeset;
+use mod_forum\local\container;
 use mod_forum\local\entities\forum;
 use mod_forum\local\factories\manager;
 use mod_forum\local\vaults\discussion_list;
@@ -148,6 +150,13 @@ class forums {
                     new json_media_type(
                         schema: new schema_object(
                             content: [
+                                // Each item is a discussion summary from the discussion_summary exporter.
+                                'summaries' => new array_of_things(),
+                                'state' => new schema_object(
+                                    content: [
+                                        'hasdiscussions' => new scalar_type(param::BOOL),
+                                    ],
+                                ),
                                 'totalCount' => new scalar_type(param::INT),
                                 'page' => new scalar_type(param::INT),
                                 'perPage' => new scalar_type(param::INT),
@@ -159,7 +168,28 @@ class forums {
                             name: 'Discussion list',
                             summary: 'The first page of the discussions of a forum',
                             value: [
-                                'totalCount' => 0,
+                                'summaries' => [
+                                    [
+                                        'id' => 12,
+                                        'discussion' => [
+                                            'id' => 12,
+                                            'name' => 'Exam format',
+                                            'pinned' => false,
+                                            'locked' => false,
+                                            'times' => [
+                                                'modified' => 1764547200,
+                                                'created' => 1764460800,
+                                            ],
+                                        ],
+                                        'replies' => 3,
+                                        'unread' => 1,
+                                        'latestpostid' => 40,
+                                    ],
+                                ],
+                                'state' => [
+                                    'hasdiscussions' => true,
+                                ],
+                                'totalCount' => 1,
                                 'page' => 0,
                                 'perPage' => self::DEFAULT_PERPAGE,
                                 'sortOrder' => 'lastpost',
@@ -184,7 +214,7 @@ class forums {
         forum $forum,
         manager $managerfactory,
     ): payload_response {
-        global $USER;
+        global $CFG, $USER;
 
         // Same checks as view.php: the activity must be visible, and the course login is required, except for
         // a visible site home forum when "Force users to log in" is off.
@@ -224,11 +254,38 @@ class forums {
             throw new invalid_parameter_exception('Invalid value for perPage parameter: ' . $perpage);
         }
 
-        // TODO MDL-90420 Sort the discussions with the vault sort order from self::SORT_ORDERS.
+        require_once($CFG->dirroot . '/mod/forum/lib.php');
+
         // TODO MDL-90423 Filter the discussions by group.
+        $groupid = null;
+        $totalcount = mod_forum_count_all_discussions($forum, $USER, $groupid);
+        $exported = [
+            'summaries' => [],
+            'state' => ['hasdiscussions' => false],
+        ];
+
+        // Check the page first, so that a page past the end does not need a query, and a large page number
+        // does not overflow the query offset.
+        if ($totalcount > 0 && $page <= intdiv($totalcount - 1, $perpage)) {
+            $discussions = mod_forum_get_discussion_summaries(
+                $forum,
+                $USER,
+                $groupid,
+                self::SORT_ORDERS[$sortorder][$sortdirection],
+                $page,
+                $perpage,
+            );
+            if ($discussions) {
+                // TODO MDL-90421 The builder sets state.sortorder from the user's saved sort preference, not from the
+                // requested sort, so it can disagree with sortOrder and sortDirection.
+                $builder = container::get_builder_factory()->get_exported_discussion_summaries_builder();
+                $exported = $builder->build($USER, $forum, $discussions);
+            }
+        }
+
         return new payload_response(
-            payload: [
-                'totalCount' => 0,
+            payload: $exported + [
+                'totalCount' => $totalcount,
                 'page' => $page,
                 'perPage' => $perpage,
                 'sortOrder' => $sortorder,

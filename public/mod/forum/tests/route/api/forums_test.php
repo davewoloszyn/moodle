@@ -63,7 +63,7 @@ final class forums_test extends route_testcase {
     }
 
     /**
-     * An enrolled student gets the empty structure, with the given values.
+     * An enrolled student of a forum without discussions gets an empty list, with the given values.
      */
     public function test_get_discussions(): void {
         $this->resetAfterTest();
@@ -78,6 +78,8 @@ final class forums_test extends route_testcase {
 
         $this->assert_valid_response($response);
         $this->assertEquals((object) [
+            'summaries' => [],
+            'state' => (object) ['hasdiscussions' => false],
             'totalCount' => 0,
             'page' => 2,
             'perPage' => 10,
@@ -97,12 +99,70 @@ final class forums_test extends route_testcase {
 
         $this->assert_valid_response($response);
         $this->assertEquals((object) [
+            'summaries' => [],
+            'state' => (object) ['hasdiscussions' => false],
             'totalCount' => 0,
             'page' => 0,
             'perPage' => forums::DEFAULT_PERPAGE,
             'sortOrder' => 'lastpost',
             'sortDirection' => 'desc',
         ], $this->decode_response($response));
+    }
+
+    /**
+     * The discussions are sorted with the given sort order and direction, and split into pages.
+     */
+    public function test_get_discussions_sorted_pages(): void {
+        $this->resetAfterTest();
+        [$course, $forum, $student] = $this->create_forum_with_student();
+        $generator = self::getDataGenerator()->get_plugin_generator('mod_forum');
+        $record = ['course' => $course->id, 'forum' => $forum->id, 'userid' => $student->id];
+        $bravo = $generator->create_discussion($record + ['name' => 'Bravo']);
+        $charlie = $generator->create_discussion($record + ['name' => 'Charlie']);
+        $alpha = $generator->create_discussion($record + ['name' => 'Alpha']);
+        $query = ['sortOrder' => 'discussion', 'sortDirection' => 'asc', 'perPage' => 2];
+
+        $response = $this->get_discussions($forum->id, $query + ['page' => 0]);
+        $this->assert_valid_response($response);
+        $firstpage = $this->decode_response($response);
+        $this->assertSame([$alpha->id, $bravo->id], array_column($firstpage->summaries, 'id'));
+        $this->assertTrue($firstpage->state->hasdiscussions);
+        $this->assertSame(3, $firstpage->totalCount);
+        $this->assertSame('discussion', $firstpage->sortOrder);
+        $this->assertSame('asc', $firstpage->sortDirection);
+
+        $secondpage = $this->decode_response($this->get_discussions($forum->id, $query + ['page' => 1]));
+        $this->assertSame([$charlie->id], array_column($secondpage->summaries, 'id'));
+        $this->assertSame(3, $secondpage->totalCount);
+        $this->assertSame(1, $secondpage->page);
+        $this->assertSame(2, $secondpage->perPage);
+
+        $descending = $this->decode_response($this->get_discussions($forum->id, ['sortDirection' => 'desc'] + $query));
+        $this->assertSame([$charlie->id, $bravo->id], array_column($descending->summaries, 'id'));
+    }
+
+    /**
+     * A page past the last one returns no discussions, but still returns the total count.
+     */
+    public function test_get_discussions_page_out_of_range(): void {
+        $this->resetAfterTest();
+        [$course, $forum, $student] = $this->create_forum_with_student();
+        $generator = self::getDataGenerator()->get_plugin_generator('mod_forum');
+        $record = ['course' => $course->id, 'forum' => $forum->id, 'userid' => $student->id];
+        $generator->create_discussion($record);
+        $generator->create_discussion($record);
+        $generator->create_discussion($record);
+
+        foreach ([2, PHP_INT_MAX] as $page) {
+            $response = $this->get_discussions($forum->id, ['page' => $page, 'perPage' => 2]);
+
+            $this->assert_valid_response($response);
+            $result = $this->decode_response($response);
+            $this->assertSame([], $result->summaries);
+            $this->assertFalse($result->state->hasdiscussions);
+            $this->assertSame(3, $result->totalCount);
+            $this->assertSame($page, $result->page);
+        }
     }
 
     /**
@@ -153,6 +213,11 @@ final class forums_test extends route_testcase {
     public function test_site_home_visitor(string $user, bool $forcelogin, bool $visible, bool $allowed): void {
         $this->resetAfterTest();
         $forum = self::getDataGenerator()->create_module('forum', ['course' => SITEID, 'visible' => (int) $visible]);
+        $discussion = self::getDataGenerator()->get_plugin_generator('mod_forum')->create_discussion([
+            'course' => SITEID,
+            'forum' => $forum->id,
+            'userid' => get_admin()->id,
+        ]);
         set_config('forcelogin', (int) $forcelogin);
         if ($user === 'guest') {
             $this->setGuestUser();
@@ -164,7 +229,9 @@ final class forums_test extends route_testcase {
 
         if ($allowed) {
             $this->assert_valid_response($response);
-            $this->assertEquals(0, $this->decode_response($response)->totalCount);
+            $result = $this->decode_response($response);
+            $this->assertSame(1, $result->totalCount);
+            $this->assertSame([$discussion->id], array_column($result->summaries, 'id'));
         } else {
             $this->assert_access_denied_response($response);
         }
