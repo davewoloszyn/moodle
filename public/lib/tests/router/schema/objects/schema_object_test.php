@@ -16,6 +16,7 @@
 
 namespace core\router\schema\objects;
 
+use core\param;
 use core\router\schema\referenced_object;
 use core\router\schema\specification;
 use core\tests\router\route_testcase;
@@ -80,19 +81,10 @@ final class schema_object_test extends route_testcase {
         // Nothing in, nothing out.
         $this->assertEmpty($object->validate_data([]));
 
-        // Surplus data is ignored.
-        $this->assertEmpty($object->validate_data(['surplus' => []]));
-
         // Valid data is included.
         $data = $object->validate_data(['example' => []]);
         $this->assertArrayHasKey('example', $data);
         $this->assertIsArray($data['example']);
-
-        // Valid data is included and surplus data is removed.
-        $data = $object->validate_data(['example' => [], 'surplus' => []]);
-        $this->assertArrayHasKey('example', $data);
-        $this->assertIsArray($data['example']);
-        $this->assertArrayNotHasKey('surplus', $data);
 
         // Applied to nested values.
         $data = $object->validate_data(['example' => ['somekey' => []]]);
@@ -114,5 +106,56 @@ final class schema_object_test extends route_testcase {
         $object = new schema_object(content: ['name' => new scalar_type(\core\param::TEXT)]);
 
         $this->assertObjectNotHasProperty('required', $object->get_openapi_description(new specification()));
+    }
+
+    /**
+     * Get the pointer and code of each problem found when validating the data.
+     *
+     * @param schema_object $object
+     * @param mixed $data
+     * @return string[]
+     */
+    private function get_errors(schema_object $object, mixed $data): array {
+        try {
+            $object->validate_data($data);
+        } catch (\core\exception\unprocessable_entity_exception $e) {
+            return array_map(fn (array $error): string => "{$error['pointer']}:{$error['code']}", $e->errors);
+        }
+        $this->fail('Expected the data to be rejected');
+    }
+
+    public function test_validation_reports_every_error(): void {
+        $object = new schema_object(
+            content: [
+                'name' => new scalar_type(param::ALPHA, required: true),
+                'level' => new scalar_type(param::TEXT, enum: ['a', 'b']),
+                'address' => new schema_object(content: [
+                    'city' => new scalar_type(param::TEXT, required: true, maxlength: 3),
+                ]),
+                'tags' => new array_of_things(param::INT),
+            ],
+        );
+
+        $this->assertSame(
+            [
+                '#/name:missingfield',
+                '#/level:enum',
+                '#/address/city:maxlength',
+                '#/tags/1:invalidvalue',
+                '#/surplus:unknownfield',
+            ],
+            $this->get_errors($object, [
+                'level' => 'c',
+                'address' => ['city' => 'Perth'],
+                'tags' => [1, 'two'],
+                'surplus' => true,
+            ]),
+        );
+
+        $this->assertSame(['#/address/city:missingfield'], $this->get_errors($object, [
+            'name' => 'Alice',
+            'address' => [],
+        ]));
+        $this->assertSame(['#/address:invalidvalue'], $this->get_errors($object, ['name' => 'Alice', 'address' => 'Perth']));
     }
 }

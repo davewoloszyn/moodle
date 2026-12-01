@@ -17,6 +17,8 @@
 namespace core\router\schema\objects;
 
 use core\exception\coding_exception;
+use core\exception\field_errors_exception;
+use core\exception\unprocessable_entity_exception;
 use core\router\schema\specification;
 
 /**
@@ -73,23 +75,41 @@ class schema_object extends type_base {
 
     #[\Override]
     public function validate_data(mixed $data) {
-        foreach ($data as $key => $values) {
+        // A JSON object decodes to an associative array, or to an empty array for {}.
+        if (!is_array($data) || ($data !== [] && array_is_list($data))) {
+            throw new unprocessable_entity_exception([$this->get_invalid_value_error()]);
+        }
+
+        $errors = [];
+        foreach ($this->content as $key => $child) {
+            if ($child->is_required() && !array_key_exists($key, $data)) {
+                $errors[] = field_errors_exception::error(
+                    'missingfield',
+                    get_string('missingfield', 'error', $key),
+                    (string) $key,
+                );
+            }
+        }
+
+        $validated = [];
+        foreach ($data as $key => $value) {
             if (!$this->has($key)) {
-                // We do not know about this one.
-                // Remove it from the params array.
-                $data = array_diff_key(
-                    $data,
-                    [$key => $values],
+                $errors[] = field_errors_exception::error(
+                    'unknownfield',
+                    get_string('unknownfield', 'error', $key),
+                    (string) $key,
                 );
                 continue;
             }
 
-            // Validate this parameter.
-            $child = $this->content[$key];
-            $data[$key] = $child->validate_data($values);
+            $validated[$key] = $this->validate_child($this->content[$key], $value, [(string) $key], $errors);
         }
 
-        return $data;
+        if ($errors) {
+            throw new unprocessable_entity_exception($errors);
+        }
+
+        return $validated;
     }
 
     #[\Override]

@@ -16,11 +16,11 @@
 
 namespace core\router\schema\objects;
 
+use core\exception\unprocessable_entity_exception;
 use core\param;
 use core\router\schema\referenced_object;
 use core\router\schema\specification;
 use core\tests\router\route_testcase;
-use invalid_parameter_exception;
 
 /**
  * Tests for a scalar type.
@@ -77,7 +77,7 @@ final class scalar_type_test extends route_testcase {
         if ($expected) {
             $this->assertNull($object->validate_data(null));
         } else {
-            $this->expectException(invalid_parameter_exception::class);
+            $this->expectException(unprocessable_entity_exception::class);
             $object->validate_data(null);
         }
     }
@@ -129,7 +129,7 @@ final class scalar_type_test extends route_testcase {
             required: true,
         );
 
-        $this->expectException(invalid_parameter_exception::class);
+        $this->expectException(unprocessable_entity_exception::class);
         $object->validate_data(null);
     }
 
@@ -154,12 +154,49 @@ final class scalar_type_test extends route_testcase {
         // An optional value may still be omitted.
         $this->assertNull($object->validate_data(null));
 
-        $this->expectException(invalid_parameter_exception::class);
+        $this->expectException(unprocessable_entity_exception::class);
         $object->validate_data('other');
     }
 
     public function test_is_required(): void {
         $this->assertTrue((new scalar_type(param::ALPHA, required: true))->is_required());
         $this->assertFalse((new scalar_type(param::ALPHA))->is_required());
+    }
+
+    /**
+     * @return string[] The pointer and code of each problem found
+     */
+    private function get_errors(scalar_type $object, mixed $value): array {
+        try {
+            $object->validate_data($value);
+        } catch (unprocessable_entity_exception $e) {
+            return array_map(fn ($e) => "{$e['pointer']}:{$e['code']}", $e->errors);
+        }
+
+        return [];
+    }
+
+    public function test_maxlength_and_enum(): void {
+        $object = new scalar_type(type: param::TEXT, maxlength: 3, enum: ['abc', 'xyz', 'toolong']);
+
+        $this->assertSame('abc', $object->validate_data('abc'));
+        $this->assertSame(['#/:maxlength'], $this->get_errors($object, 'toolong'));
+        $this->assertSame(['#/:enum'], $this->get_errors($object, 'foo'));
+    }
+
+    public function test_null_validation(): void {
+        $this->assertSame([], $this->get_errors(new scalar_type(param::TEXT), null));
+        $this->assertSame([], $this->get_errors(new scalar_type(param::TEXT, required: true, nullable: true), null));
+        $this->assertSame(['#/:missingfield'], $this->get_errors(new scalar_type(param::TEXT, required: true), null));
+        $this->assertSame(['#/:invalidvalue'], $this->get_errors(new scalar_type(param::TEXT, nullable: false), null));
+    }
+
+    public function test_maxlength_validation(): void {
+        $object = new scalar_type(param::TEXT, maxlength: 3);
+
+        $this->assertSame('abc', $object->validate_data('abc'));
+
+        $this->expectException(unprocessable_entity_exception::class);
+        $object->validate_data('abcd');
     }
 }

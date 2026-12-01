@@ -16,6 +16,7 @@
 
 namespace core\router\schema\objects;
 
+use core\exception\unprocessable_entity_exception;
 use core\router\schema\specification;
 
 /**
@@ -55,9 +56,19 @@ class array_of_items extends type_base {
     #[\Override]
     public function validate_data(mixed $data) {
         if (!is_array($data)) {
-            throw new \core\exception\invalid_parameter_exception('Invalid data type, expected array.');
+            throw new unprocessable_entity_exception([$this->get_invalid_value_error()]);
         }
 
-        return array_map(fn ($item) => $this->itemtype->validate_data($item), $data);
+        $errors = [];
+        $validated = [];
+        foreach ($data as $key => $item) {
+            $validated[$key] = $this->validate_child($this->itemtype, $item, [(string) $key], $errors);
+        }
+
+        if ($errors) {
+            throw new unprocessable_entity_exception($errors);
+        }
+
+        return $validated;
     }
 }

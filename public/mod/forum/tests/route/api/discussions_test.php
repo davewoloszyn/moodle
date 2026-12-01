@@ -180,14 +180,15 @@ final class discussions_test extends route_testcase {
      * Only read=true is accepted.
      *
      * @param array $body
+     * @param int $status The expected status: 422 if the schema rejects the body, 400 if the route does
      */
     #[DataProvider('invalid_body_provider')]
-    public function test_invalid_body(array $body): void {
+    public function test_invalid_body(array $body, int $status): void {
         $this->resetAfterTest();
         [$user, $discussion, , $postids] = $this->setup_discussion();
 
         $response = $this->patch("/discussions/{$discussion->id}", $body);
-        $this->assert_invalid_parameter_response($response);
+        $this->assert_exception_response($response, $status);
         $this->assertEquals(0, $this->count_read($user->id, $postids));
     }
 
@@ -198,9 +199,9 @@ final class discussions_test extends route_testcase {
      */
     public static function invalid_body_provider(): array {
         return [
-            'read false' => [['read' => false]],
-            'missing read' => [[]],
-            'wrong field' => [['unread' => true]],
+            'read false' => [['read' => false], 400],
+            'missing read' => [[], 422],
+            'wrong field' => [['unread' => true], 422],
         ];
     }
 

@@ -261,8 +261,46 @@ final class request_validator_test extends route_testcase {
 
         // Validate the request.
         $validator = \core\di::get(request_validator::class);
-        $this->expectException(\invalid_parameter_exception::class);
+        $this->expectException(\core\exception\unprocessable_entity_exception::class);
         $validator->validate_request($request);
+    }
+
+    /**
+     * Every problem with a request body is reported together, whatever kind of problem it is.
+     */
+    public function test_validate_request_body_reports_every_error(): void {
+        $route = new route(
+            path: '/example',
+            requestbody: new request_body(
+                content: new payload_response_type(
+                    schema: new \core\router\schema\objects\schema_object(
+                        content: [
+                            'name' => new \core\router\schema\objects\scalar_type(param::ALPHA, required: true),
+                            'age' => new \core\router\schema\objects\scalar_type(param::INT),
+                            'tags' => new \core\router\schema\objects\array_of_things(param::INT),
+                        ],
+                    ),
+                ),
+            ),
+        );
+
+        $request = $this->get_request_for_routed_route($route, "/example")->withParsedBody([
+            'age' => 'old',
+            'tags' => [1, 'two'],
+            'surplus' => 1,
+        ]);
+
+        try {
+            \core\di::get(request_validator::class)->validate_request($request);
+            $this->fail('Expected the body to be rejected');
+        } catch (\core\exception\unprocessable_entity_exception $e) {
+            $this->assertSame([
+                '#/name:missingfield',
+                '#/age:invalidvalue',
+                '#/tags/1:invalidvalue',
+                '#/surplus:unknownfield',
+            ], array_map(fn (array $error): string => "{$error['pointer']}:{$error['code']}", $e->errors));
+        }
     }
 
     /**
