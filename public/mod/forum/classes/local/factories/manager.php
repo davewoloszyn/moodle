@@ -31,6 +31,7 @@ require_once($CFG->dirroot . '/rating/lib.php');
 
 use mod_forum\local\entities\forum as forum_entity;
 use mod_forum\local\managers\capability as capability_manager;
+use mod_forum\local\managers\discussion_list_notices;
 use rating_manager;
 
 /**
@@ -68,6 +69,16 @@ class manager {
             $this->legacydatamapperfactory->get_discussion_data_mapper(),
             $this->legacydatamapperfactory->get_post_data_mapper()
         );
+    }
+
+    /**
+     * Create a discussion list notices manager for the given forum.
+     *
+     * @param forum_entity $forum The forum the discussion list belongs to
+     * @return discussion_list_notices
+     */
+    public function get_discussion_list_notices_manager(forum_entity $forum): discussion_list_notices {
+        return new discussion_list_notices($forum, $this->get_capability_manager($forum));
     }
 
     /**

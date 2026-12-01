@@ -150,6 +150,36 @@ class forums {
                     new json_media_type(
                         schema: new schema_object(
                             content: [
+                                // The forum settings and what the user can do in it.
+                                'forum' => new schema_object(
+                                    content: [
+                                        'state' => new schema_object(
+                                            content: [
+                                                'groupmode' => new scalar_type(param::INT),
+                                            ],
+                                        ),
+                                        'userstate' => new schema_object(
+                                            content: [
+                                                'tracked' => new scalar_type(param::INT),
+                                                'subscribed' => new scalar_type(param::INT),
+                                            ],
+                                        ),
+                                        'capabilities' => new schema_object(
+                                            content: [
+                                                'create' => new scalar_type(param::BOOL),
+                                                'subscribe' => new scalar_type(param::BOOL),
+                                                'grade' => new scalar_type(param::BOOL),
+                                            ],
+                                        ),
+                                        'urls' => new schema_object(
+                                            content: [
+                                                'create' => new scalar_type(param::URL),
+                                            ],
+                                        ),
+                                    ],
+                                ),
+                                // Each item has a type (info or warning), a kind and a plain text message.
+                                'notices' => new array_of_things(),
                                 // Each item is a discussion summary from the discussion_summary exporter.
                                 'summaries' => new array_of_things(),
                                 'state' => new schema_object(
@@ -168,6 +198,30 @@ class forums {
                             name: 'Discussion list',
                             summary: 'The first page of the discussions of a forum',
                             value: [
+                                'forum' => [
+                                    'state' => [
+                                        'groupmode' => 0,
+                                    ],
+                                    'userstate' => [
+                                        'tracked' => 1,
+                                        'subscribed' => 0,
+                                    ],
+                                    'capabilities' => [
+                                        'create' => true,
+                                        'subscribe' => true,
+                                        'grade' => false,
+                                    ],
+                                    'urls' => [
+                                        'create' => 'https://example.com/mod/forum/post.php?forum=3',
+                                    ],
+                                ],
+                                'notices' => [
+                                    [
+                                        'type' => 'info',
+                                        'kind' => 'eachuser',
+                                        'message' => 'Each person posts one discussion',
+                                    ],
+                                ],
                                 'summaries' => [
                                     [
                                         'id' => 12,
@@ -214,7 +268,7 @@ class forums {
         forum $forum,
         manager $managerfactory,
     ): payload_response {
-        global $CFG, $USER;
+        global $CFG, $PAGE, $USER;
 
         // Same checks as view.php: the activity must be visible, and the course login is required, except for
         // a visible site home forum when "Force users to log in" is off.
@@ -283,8 +337,24 @@ class forums {
             }
         }
 
+        $forumexport = container::get_exporter_factory()
+            ->get_forum_exporter($USER, $forum, $groupid)
+            ->export($PAGE->get_renderer('mod_forum'));
+        $notices = $managerfactory->get_discussion_list_notices_manager($forum)->get_notices($USER, $groupid);
+
         return new payload_response(
-            payload: $exported + [
+            payload: [
+                'forum' => [
+                    'state' => ['groupmode' => $forumexport->state['groupmode']],
+                    'userstate' => $forumexport->userstate,
+                    'capabilities' => array_intersect_key(
+                        $forumexport->capabilities,
+                        array_flip(['create', 'subscribe', 'grade']),
+                    ),
+                    'urls' => array_intersect_key($forumexport->urls, array_flip(['create'])),
+                ],
+                'notices' => $notices,
+            ] + $exported + [
                 'totalCount' => $totalcount,
                 'page' => $page,
                 'perPage' => $perpage,
