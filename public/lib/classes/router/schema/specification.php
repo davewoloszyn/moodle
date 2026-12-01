@@ -180,6 +180,7 @@ class specification implements
     protected function generate_common_responses(): self {
         $invalidresponse = new invalid_parameter_response();
         $notfoundresponse = new not_found_response();
+        $unprocessableresponse = new unprocessable_entity_response();
 
         $this->commonresponses[] = function (
             route $route,
@@ -187,6 +188,7 @@ class specification implements
         ) use (
             $invalidresponse,
             $notfoundresponse,
+            $unprocessableresponse,
         ): stdClass {
             if ($route->has_any_validatable_parameter()) {
                 if (!array_key_exists($invalidresponse::get_exception_status_code(), $data->responses)) {
@@ -194,6 +196,13 @@ class specification implements
                 }
                 if (!array_key_exists($notfoundresponse::get_exception_status_code(), $data->responses)) {
                     $data->responses[$notfoundresponse::get_exception_status_code()] = $notfoundresponse->get_openapi_schema($this);
+                }
+            }
+
+            if ($route->has_request_body()) {
+                $status = $unprocessableresponse::get_exception_status_code();
+                if (!array_key_exists($status, $data->responses)) {
+                    $data->responses[$status] = $unprocessableresponse->get_openapi_schema($this);
                 }
             }
 

@@ -158,4 +158,15 @@ final class schema_object_test extends route_testcase {
         ]));
         $this->assertSame(['#/address:invalidvalue'], $this->get_errors($object, ['name' => 'Alice', 'address' => 'Perth']));
     }
+
+    public function test_required_in_openapi(): void {
+        $object = new schema_object(
+            content: [
+                'name' => new scalar_type(param::ALPHA, required: true),
+                'level' => new scalar_type(param::TEXT),
+            ],
+        );
+
+        $this->assertSame(['name'], $object->get_openapi_description(new specification())->required);
+    }
 }

@@ -184,6 +184,7 @@ final class scalar_type_test extends route_testcase {
         $this->assertSame(['#/:enum'], $this->get_errors($object, 'foo'));
     }
 
+
     public function test_null_validation(): void {
         $this->assertSame([], $this->get_errors(new scalar_type(param::TEXT), null));
         $this->assertSame([], $this->get_errors(new scalar_type(param::TEXT, required: true, nullable: true), null));
@@ -198,5 +199,13 @@ final class scalar_type_test extends route_testcase {
 
         $this->expectException(unprocessable_entity_exception::class);
         $object->validate_data('abcd');
+    }
+
+    public function test_constraints_in_openapi(): void {
+        $schema = (new scalar_type(type: param::TEXT, required: true, maxlength: 3, enum: ['abc', 'xyz']))
+            ->get_openapi_description(new specification());
+
+        $this->assertSame(3, $schema->maxLength);
+        $this->assertSame(['abc', 'xyz'], $schema->enum);
     }
 }
