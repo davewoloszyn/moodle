@@ -141,7 +141,10 @@ class forums {
             new query_parameter(
                 name: 'groupId',
                 type: param::INT,
-                description: 'The group id to filter the discussions by.',
+                description: 'The group id to filter the discussions by, when the forum is in group mode. No value '
+                    . 'uses the current group of the user in the activity, and 0 requests all participants. A group '
+                    . 'the user cannot access, or all participants when the user cannot see them, is rejected. '
+                    . 'Discussions for all participants are always included.',
             ),
         ],
         responses: [
@@ -192,6 +195,21 @@ class forums {
                                 'perPage' => new scalar_type(param::INT),
                                 'sortOrder' => new scalar_type(param::ALPHA),
                                 'sortDirection' => new scalar_type(param::ALPHA),
+                                // Only returned when the forum is in group mode.
+                                'groups' => new schema_object(
+                                    content: [
+                                        // The group the discussions are filtered by, or 0 for all participants.
+                                        'current' => new scalar_type(param::INT),
+                                        'options' => new array_of_things(
+                                            thingtype: new schema_object(
+                                                content: [
+                                                    'id' => new scalar_type(param::INT),
+                                                    'name' => new scalar_type(param::TEXT),
+                                                ],
+                                            ),
+                                        ),
+                                    ],
+                                ),
                             ],
                         ),
                         example: new example(
@@ -248,6 +266,14 @@ class forums {
                                 'perPage' => self::DEFAULT_PERPAGE,
                                 'sortOrder' => 'lastpost',
                                 'sortDirection' => 'desc',
+                                'groups' => [
+                                    'current' => 3,
+                                    'options' => [
+                                        ['id' => 0, 'name' => 'All participants'],
+                                        ['id' => 3, 'name' => 'Group A'],
+                                        ['id' => 4, 'name' => 'Group B'],
+                                    ],
+                                ],
                             ],
                         ),
                     ),
@@ -307,11 +333,21 @@ class forums {
         if ($perpage < 1 || $perpage > self::get_max_perpage()) {
             throw new invalid_parameter_exception('Invalid value for perPage parameter: ' . $perpage);
         }
+        $requestedgroupid = $query['groupId'] === null ? null : (int) $query['groupId'];
+        if ($requestedgroupid !== null && $requestedgroupid < 0) {
+            throw new invalid_parameter_exception('Invalid value for groupId parameter: ' . $requestedgroupid);
+        }
 
         require_once($CFG->dirroot . '/mod/forum/lib.php');
 
-        // TODO MDL-90423 Filter the discussions by group.
         $groupid = null;
+        $groups = null;
+        if ($forum->is_in_group_mode()) {
+            $groups = self::get_groups($forum, $cm, $capabilitymanager->can_access_all_groups($USER), $requestedgroupid);
+            // 0 means all participants, which the discussion functions expect as null, like in view.php.
+            $groupid = $groups['current'] ?: null;
+        }
+
         $totalcount = mod_forum_count_all_discussions($forum, $USER, $groupid);
         $exported = [
             'summaries' => [],
@@ -342,28 +378,88 @@ class forums {
             ->export($PAGE->get_renderer('mod_forum'));
         $notices = $managerfactory->get_discussion_list_notices_manager($forum)->get_notices($USER, $groupid);
 
+        $payload = $exported + [
+            'totalCount' => $totalcount,
+            'page' => $page,
+            'perPage' => $perpage,
+            'sortOrder' => $sortorder,
+            'sortDirection' => $sortdirection,
+        ];
+        $payload['forum'] = [
+            'state' => ['groupmode' => $forumexport->state['groupmode']],
+            'userstate' => $forumexport->userstate,
+            'capabilities' => array_intersect_key(
+                $forumexport->capabilities,
+                array_flip(['create', 'subscribe', 'grade']),
+            ),
+            'urls' => array_intersect_key($forumexport->urls, array_flip(['create'])),
+        ];
+        $payload['notices'] = $notices;
+        if ($groups !== null) {
+            $payload['groups'] = $groups;
+        }
+
         return new payload_response(
-            payload: [
-                'forum' => [
-                    'state' => ['groupmode' => $forumexport->state['groupmode']],
-                    'userstate' => $forumexport->userstate,
-                    'capabilities' => array_intersect_key(
-                        $forumexport->capabilities,
-                        array_flip(['create', 'subscribe', 'grade']),
-                    ),
-                    'urls' => array_intersect_key($forumexport->urls, array_flip(['create'])),
-                ],
-                'notices' => $notices,
-            ] + $exported + [
-                'totalCount' => $totalcount,
-                'page' => $page,
-                'perPage' => $perpage,
-                'sortOrder' => $sortorder,
-                'sortDirection' => $sortdirection,
-            ],
+            payload: $payload,
             request: $request,
             response: $response,
         );
+    }
+
+    /**
+     * Get the group to filter the discussions by, and the groups the user can choose from.
+     *
+     * The groups match the group menu of view.php. Unlike mod_forum_get_groups_from_groupid(), which uses the given
+     * group as it is, a requested group must be one of the group options of the user.
+     *
+     * @param forum $forum The forum, in group mode.
+     * @param \cm_info $cm The course module of the forum.
+     * @param bool $canaccessallgroups Whether the user can access all groups.
+     * @param int|null $requestedgroupid The requested group, 0 for all participants, or null for the current group
+     *     of the user.
+     * @return array The current group id, 0 for all participants, and the group options with their id and name.
+     * @throws access_denied_exception If the requested group is not one of the group options of the user.
+     */
+    private static function get_groups(
+        forum $forum,
+        \cm_info $cm,
+        bool $canaccessallgroups,
+        ?int $requestedgroupid,
+    ): array {
+        $allowedgroups = groups_get_activity_allowed_groups($cm) ?: [];
+        // Same condition as the "All participants" option of groups_print_activity_menu(). It decides both whether
+        // the option is listed and whether it can be requested, so that every listed option can be requested.
+        $canviewallparticipants = !$allowedgroups || $canaccessallgroups
+            || $forum->get_effective_group_mode() == VISIBLEGROUPS;
+
+        if ($requestedgroupid === null) {
+            // Read the current group without changing it. view.php changes it from the "group" URL parameter.
+            $current = (int) groups_get_activity_group($cm, false, $allowedgroups);
+        } else if ($requestedgroupid === 0 && $canviewallparticipants) {
+            $current = 0;
+        } else if ($requestedgroupid !== 0 && array_key_exists($requestedgroupid, $allowedgroups)) {
+            $current = $requestedgroupid;
+        } else {
+            throw new access_denied_exception('invalidgroupid', 'error');
+        }
+
+        $options = [];
+        if ($canviewallparticipants) {
+            $options[] = ['id' => 0, 'name' => clean_string(get_string('allparticipants'))];
+        }
+        $context = $forum->get_context();
+        foreach ($allowedgroups as $group) {
+            $options[] = [
+                'id' => (int) $group->id,
+                // Encoded like the group names of the discussion exporter, so both match in the response.
+                'name' => clean_string(format_string($group->name, true, ['context' => $context])),
+            ];
+        }
+
+        return [
+            'current' => $current,
+            'options' => $options,
+        ];
     }
 
     /**

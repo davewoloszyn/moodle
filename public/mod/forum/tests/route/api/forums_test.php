@@ -434,7 +434,7 @@ final class forums_test extends route_testcase {
     }
 
     /**
-     * Provides invalid sort orders, pages and page sizes.
+     * Provides invalid sort orders, sort directions, pages, page sizes and groups.
      *
      * @return array
      */
@@ -448,6 +448,7 @@ final class forums_test extends route_testcase {
             'Negative page size' => [['perPage' => -1]],
             'Page size 0' => [['perPage' => 0]],
             'Page size above the maximum' => [['perPage' => forums::MAX_PERPAGE + 1]],
+            'Negative group' => [['groupId' => -1]],
         ];
     }
 
@@ -469,6 +470,305 @@ final class forums_test extends route_testcase {
         $response = $this->get_discussions($forum->id, ['perPage' => 150]);
         $this->assertEquals(150, $this->decode_response($response)->perPage);
         $this->assert_invalid_parameter_response($this->get_discussions($forum->id, ['perPage' => 151]));
+    }
+
+    /**
+     * Create a forum in group mode with groups A and B, a discussion in each group and one for all participants,
+     * and a student who is a member of group A only.
+     *
+     * @param int $groupmode The group mode of the forum.
+     * @return array The forum, the student, the groups and the discussions, by name.
+     */
+    private function create_forum_with_groups(int $groupmode): array {
+        $generator = self::getDataGenerator();
+        [$course, $forum, $student] = $this->create_forum_with_student(['groupmode' => $groupmode]);
+        $groupa = $generator->create_group(['courseid' => $course->id, 'name' => 'Group A']);
+        $groupb = $generator->create_group(['courseid' => $course->id, 'name' => 'Group B']);
+        $generator->create_group_member(['groupid' => $groupa->id, 'userid' => $student->id]);
+
+        $forumgenerator = $generator->get_plugin_generator('mod_forum');
+        $record = ['course' => $course->id, 'forum' => $forum->id, 'userid' => get_admin()->id];
+        $discussions = [
+            'all' => $forumgenerator->create_discussion($record),
+            'a' => $forumgenerator->create_discussion($record + ['groupid' => $groupa->id]),
+            'b' => $forumgenerator->create_discussion($record + ['groupid' => $groupb->id]),
+        ];
+
+        return [$forum, $student, ['a' => $groupa, 'b' => $groupb], $discussions];
+    }
+
+    /**
+     * Get the ids of the discussions in a response, sorted.
+     *
+     * @param \stdClass $result The decoded response.
+     * @return int[]
+     */
+    private function get_discussion_ids(\stdClass $result): array {
+        $ids = array_column($result->summaries, 'id');
+        sort($ids);
+        return $ids;
+    }
+
+    /**
+     * A group the user can access filters the discussions, and the discussions for all participants are kept.
+     *
+     * @param int $groupmode The group mode of the forum.
+     * @param bool $accessallgroups Whether the user can access all groups.
+     * @param string $group The requested group, 'a' or 'b'.
+     * @param bool $allowed Whether the user can get the discussions of the group.
+     */
+    #[DataProvider('group_access_provider')]
+    public function test_group_access(int $groupmode, bool $accessallgroups, string $group, bool $allowed): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        [$forum, , $groups, $discussions] = $this->create_forum_with_groups($groupmode);
+        if ($accessallgroups) {
+            $studentrole = $DB->get_field('role', 'id', ['shortname' => 'student']);
+            assign_capability('moodle/site:accessallgroups', CAP_ALLOW, $studentrole, context_module::instance($forum->cmid));
+        }
+
+        $response = $this->get_discussions($forum->id, ['groupId' => $groups[$group]->id]);
+
+        if (!$allowed) {
+            $this->assert_access_denied_response($response);
+            return;
+        }
+        $this->assert_valid_response($response);
+        $result = $this->decode_response($response);
+        $expected = [$discussions['all']->id, $discussions[$group]->id];
+        sort($expected);
+        $this->assertSame($expected, $this->get_discussion_ids($result));
+        $this->assertSame(2, $result->totalCount);
+        $this->assertSame((int) $groups[$group]->id, $result->groups->current);
+    }
+
+    /**
+     * Provides the group modes, capabilities and requested groups.
+     *
+     * @return array
+     */
+    public static function group_access_provider(): array {
+        return [
+            'Separate groups, own group' => [SEPARATEGROUPS, false, 'a', true],
+            'Separate groups, other group' => [SEPARATEGROUPS, false, 'b', false],
+            'Separate groups, other group, access all groups' => [SEPARATEGROUPS, true, 'b', true],
+            'Visible groups, own group' => [VISIBLEGROUPS, false, 'a', true],
+            'Visible groups, other group' => [VISIBLEGROUPS, false, 'b', true],
+        ];
+    }
+
+    /**
+     * A group of another course is rejected, even for a user who can access all groups.
+     */
+    public function test_group_of_another_course(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $forum = self::getDataGenerator()->create_module('forum', [
+            'course' => self::getDataGenerator()->create_course()->id,
+            'groupmode' => VISIBLEGROUPS,
+        ]);
+        $othercourse = self::getDataGenerator()->create_course();
+        $othergroup = self::getDataGenerator()->create_group(['courseid' => $othercourse->id]);
+
+        $this->assert_access_denied_response($this->get_discussions($forum->id, ['groupId' => $othergroup->id]));
+    }
+
+    /**
+     * A group outside the grouping of the forum is rejected.
+     */
+    public function test_group_outside_grouping(): void {
+        $this->resetAfterTest();
+        $generator = self::getDataGenerator();
+        $course = $generator->create_course();
+        $groupa = $generator->create_group(['courseid' => $course->id]);
+        $groupb = $generator->create_group(['courseid' => $course->id]);
+        $grouping = $generator->create_grouping(['courseid' => $course->id]);
+        $generator->create_grouping_group(['groupingid' => $grouping->id, 'groupid' => $groupa->id]);
+        $forum = $generator->create_module('forum', [
+            'course' => $course->id,
+            'groupmode' => VISIBLEGROUPS,
+            'groupingid' => $grouping->id,
+        ]);
+        $student = $generator->create_and_enrol($course, 'student');
+        $this->setUser($student);
+
+        $this->assert_valid_response($this->get_discussions($forum->id, ['groupId' => $groupa->id]));
+        $this->assert_access_denied_response($this->get_discussions($forum->id, ['groupId' => $groupb->id]));
+    }
+
+    /**
+     * Without a group, the current group of the user in the activity is used, and group 0 requests all participants.
+     *
+     * @param int $groupmode The group mode of the forum.
+     * @param bool $accessallgroups Whether the user can access all groups.
+     * @param array $query The query parameters.
+     * @param string|null $current The expected current group, 'a', or null for all participants.
+     * @param string[] $discussions The expected discussions.
+     * @param string[] $options The expected group options, 'all' for all participants.
+     */
+    #[DataProvider('current_group_provider')]
+    public function test_current_group(
+        int $groupmode,
+        bool $accessallgroups,
+        array $query,
+        ?string $current,
+        array $discussions,
+        array $options,
+    ): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        [$forum, , $groups, $forumdiscussions] = $this->create_forum_with_groups($groupmode);
+        if ($accessallgroups) {
+            $studentrole = $DB->get_field('role', 'id', ['shortname' => 'student']);
+            assign_capability('moodle/site:accessallgroups', CAP_ALLOW, $studentrole, context_module::instance($forum->cmid));
+        }
+        $groupnames = ['all' => get_string('allparticipants'), 'a' => 'Group A', 'b' => 'Group B'];
+
+        $response = $this->get_discussions($forum->id, $query);
+
+        $this->assert_valid_response($response);
+        $result = $this->decode_response($response);
+        $expectedids = array_map(fn(string $name): int => (int) $forumdiscussions[$name]->id, $discussions);
+        sort($expectedids);
+        $this->assertSame($expectedids, $this->get_discussion_ids($result));
+        $this->assertSame($current === null ? 0 : (int) $groups[$current]->id, $result->groups->current);
+        $this->assertEquals(
+            array_map(fn(string $name): object => (object) [
+                'id' => $name === 'all' ? 0 : (int) $groups[$name]->id,
+                'name' => $groupnames[$name],
+            ], $options),
+            $result->groups->options,
+        );
+    }
+
+    /**
+     * Provides the group modes and the requests without a group or for all participants.
+     *
+     * @return array
+     */
+    public static function current_group_provider(): array {
+        return [
+            // The current group of a group member starts as their first group, in both group modes.
+            'Separate groups, no group' => [SEPARATEGROUPS, false, [], 'a', ['all', 'a'], ['a']],
+            'Visible groups, no group' => [VISIBLEGROUPS, false, [], 'a', ['all', 'a'], ['all', 'a', 'b']],
+            // Group 0 selects all participants instead of the current group, when the user can see them.
+            'Visible groups, group 0' => [
+                VISIBLEGROUPS, false, ['groupId' => 0], null, ['all', 'a', 'b'], ['all', 'a', 'b'],
+            ],
+            // The current group of a user who can access all groups starts as all participants.
+            'Separate groups, access all groups, no group' => [
+                SEPARATEGROUPS, true, [], null, ['all', 'a', 'b'], ['all', 'a', 'b'],
+            ],
+            'Separate groups, access all groups, group 0' => [
+                SEPARATEGROUPS, true, ['groupId' => 0], null, ['all', 'a', 'b'], ['all', 'a', 'b'],
+            ],
+        ];
+    }
+
+    /**
+     * A student in separate groups who is not in any group only gets the discussions for all participants.
+     */
+    public function test_separate_groups_without_group(): void {
+        $this->resetAfterTest();
+        [$forum, $student, $groups, $discussions] = $this->create_forum_with_groups(SEPARATEGROUPS);
+        groups_remove_member($groups['a'], $student);
+
+        // All participants is their only option, so they can also request it.
+        foreach ([[], ['groupId' => 0]] as $query) {
+            $response = $this->get_discussions($forum->id, $query);
+
+            $this->assert_valid_response($response);
+            $result = $this->decode_response($response);
+            $this->assertSame([(int) $discussions['all']->id], $this->get_discussion_ids($result));
+            $this->assertSame(0, $result->groups->current);
+            $this->assertEquals(
+                [(object) ['id' => 0, 'name' => get_string('allparticipants')]],
+                $result->groups->options,
+            );
+        }
+    }
+
+    /**
+     * A group member in separate groups cannot request all participants, which is not one of their options.
+     */
+    public function test_separate_groups_all_participants_denied(): void {
+        $this->resetAfterTest();
+        [$forum] = $this->create_forum_with_groups(SEPARATEGROUPS);
+
+        $this->assert_access_denied_response($this->get_discussions($forum->id, ['groupId' => 0]));
+    }
+
+    /**
+     * Group 0 requests all participants even when the current group of the user in the activity is a group, and
+     * does not change the current group.
+     */
+    public function test_all_participants_with_current_group(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        [$forum, , $groups, $discussions] = $this->create_forum_with_groups(SEPARATEGROUPS);
+        $studentrole = $DB->get_field('role', 'id', ['shortname' => 'student']);
+        assign_capability('moodle/site:accessallgroups', CAP_ALLOW, $studentrole, context_module::instance($forum->cmid));
+
+        // Select group A as the current group, like view.php does with the "group" URL parameter.
+        $cm = get_fast_modinfo($forum->course)->get_cm($forum->cmid);
+        $_GET['group'] = $groups['a']->id;
+        groups_get_activity_group($cm, true);
+        unset($_GET['group']);
+
+        $result = $this->decode_response($this->get_discussions($forum->id));
+        $this->assertSame((int) $groups['a']->id, $result->groups->current);
+
+        $result = $this->decode_response($this->get_discussions($forum->id, ['groupId' => 0]));
+        $this->assertSame(0, $result->groups->current);
+        $expectedids = array_map(fn(object $discussion): int => (int) $discussion->id, array_values($discussions));
+        sort($expectedids);
+        $this->assertSame($expectedids, $this->get_discussion_ids($result));
+
+        // The current group of the user is not changed by the request.
+        $this->assertEquals($groups['a']->id, groups_get_activity_group($cm));
+    }
+
+    /**
+     * The group names in the options are encoded like the group names of the discussions.
+     */
+    public function test_group_option_name_encoding(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = self::getDataGenerator();
+        $course = $generator->create_course();
+        $forum = $generator->create_module('forum', ['course' => $course->id, 'groupmode' => VISIBLEGROUPS]);
+        $group = $generator->create_group(['courseid' => $course->id, 'name' => 'Research & Design']);
+        $generator->get_plugin_generator('mod_forum')->create_discussion([
+            'course' => $course->id,
+            'forum' => $forum->id,
+            'userid' => get_admin()->id,
+            'groupid' => $group->id,
+        ]);
+
+        $result = $this->decode_response($this->get_discussions($forum->id, ['groupId' => $group->id]));
+
+        $options = array_column($result->groups->options, 'name', 'id');
+        $this->assertSame('Research &#38; Design', $options[$group->id]);
+        $this->assertSame($result->summaries[0]->discussion->group->name, $options[$group->id]);
+    }
+
+    /**
+     * A forum without group mode returns no groups, and ignores the requested group.
+     */
+    public function test_no_group_mode(): void {
+        $this->resetAfterTest();
+        [$forum, , $groups] = $this->create_forum_with_groups(NOGROUPS);
+
+        $response = $this->get_discussions($forum->id, ['groupId' => $groups['b']->id]);
+
+        $this->assert_valid_response($response);
+        $result = $this->decode_response($response);
+        $this->assertFalse(property_exists($result, 'groups'));
+        $this->assertSame(3, $result->totalCount);
+        $this->assertCount(3, $result->summaries);
     }
 
     /**
