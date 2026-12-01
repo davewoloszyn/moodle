@@ -304,6 +304,59 @@ final class request_validator_test extends route_testcase {
     }
 
     /**
+     * A body which is not valid JSON is a validation problem, rather than an empty body.
+     */
+    public function test_validate_request_body_malformed_json(): void {
+        $route = new route(
+            path: '/example',
+            requestbody: new request_body(
+                content: new payload_response_type(
+                    schema: new \core\router\schema\objects\schema_object(content: []),
+                ),
+            ),
+        );
+
+        $request = $this->get_request_for_routed_route($route, "/example")
+            ->withHeader('Content-Type', 'application/json')
+            ->withBody(\GuzzleHttp\Psr7\Utils::streamFor('{"name": '));
+
+        try {
+            \core\di::get(request_validator::class)->validate_request($request);
+            $this->fail('Expected the body to be rejected');
+        } catch (\core\exception\unprocessable_entity_exception $e) {
+            $this->assertSame('malformedjson', $e->errors[0]['code']);
+        }
+    }
+
+    /**
+     * A body which is valid JSON but not an object is not treated as an empty object.
+     */
+    public function test_validate_request_body_json_scalar(): void {
+        $route = new route(
+            path: '/example',
+            requestbody: new request_body(
+                content: new payload_response_type(
+                    schema: new \core\router\schema\objects\schema_object(content: []),
+                ),
+            ),
+        );
+
+        $request = $this->get_request_for_routed_route($route, "/example")
+            ->withHeader('Content-Type', 'application/json')
+            ->withBody(\GuzzleHttp\Psr7\Utils::streamFor('123'));
+
+        try {
+            \core\di::get(request_validator::class)->validate_request($request);
+            $this->fail('Expected the body to be rejected');
+        } catch (\core\exception\unprocessable_entity_exception $e) {
+            $this->assertSame([['code' => 'invalidvalue', 'pointer' => '#/']], array_map(
+                fn (array $error): array => ['code' => $error['code'], 'pointer' => $error['pointer']],
+                $e->errors,
+            ));
+        }
+    }
+
+    /**
      * Validate a request body which is optional.
      */
     public function test_validate_request_body_missing_optional(): void {

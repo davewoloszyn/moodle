@@ -16,6 +16,8 @@
 
 namespace core\router;
 
+use core\exception\field_errors_exception;
+use core\exception\unprocessable_entity_exception;
 use invalid_parameter_exception;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Exception\HttpNotFoundException;
@@ -181,7 +183,9 @@ class request_validator implements request_validator_interface {
         $bodyschema = $bodyconfig->get_schema();
 
         $parsedbody = $request->getParsedBody();
-        if (empty($parsedbody)) {
+        $rawbody = trim((string) $request->getBody());
+
+        if ($rawbody === '' && empty($parsedbody)) {
             if ($moodleroute->get_request_body()->is_required()) {
                 throw new invalid_parameter_exception('Missing request body.');
             }
@@ -190,8 +194,29 @@ class request_validator implements request_validator_interface {
             return $request;
         }
 
+        if (
+            empty($parsedbody)
+            && str_contains(strtolower($request->getHeaderLine('Content-Type')), 'json')
+        ) {
+            // Slim's body parser returns null for JSON it cannot decode, so a malformed body
+            // looks the same as an empty one. Decode the raw body to find out why it is empty.
+            $decoded = json_decode($rawbody, true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                throw new unprocessable_entity_exception([
+                    field_errors_exception::error('malformedjson', get_string('malformedjson', 'error')),
+                ]);
+            }
+
+            // Valid JSON which is not an object or a list, such as 123, is also dropped by the body parser.
+            if (!is_array($decoded)) {
+                throw new unprocessable_entity_exception([
+                    field_errors_exception::error('invalidvalue', get_string('bodynotobject', 'error')),
+                ]);
+            }
+        }
+
         return $request->withParsedBody(
-            $bodyschema->validate_data($request->getParsedBody()),
+            $bodyschema->validate_data($parsedbody ?? []),
         );
     }
 }
