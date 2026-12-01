@@ -18,6 +18,7 @@ namespace mod_forum\route\api;
 
 use core\context\module as context_module;
 use core\tests\router\route_testcase;
+use mod_forum\local\vaults\discussion_list;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ResponseInterface;
@@ -151,6 +152,7 @@ final class forums_test extends route_testcase {
         $this->assertSame($groupmode, $result->forum->state->groupmode);
         $this->assertEquals((object) [
             'create' => $create,
+            'selfenrol' => false,
             'subscribe' => true,
             'grade' => $grade,
         ], $result->forum->capabilities);
@@ -264,6 +266,33 @@ final class forums_test extends route_testcase {
     }
 
     /**
+     * The discussion creation time is returned.
+     */
+    public function test_get_discussions_summaries_created_and_sort(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        [$course, $forum, $student] = $this->create_forum_with_student();
+        $discussion = self::getDataGenerator()->get_plugin_generator('mod_forum')->create_discussion([
+            'course' => $course->id,
+            'forum' => $forum->id,
+            'userid' => $student->id,
+        ]);
+        $firstpost = $DB->get_record('forum_posts', ['discussion' => $discussion->id, 'parent' => 0]);
+
+        set_user_preference('forum_discussionlistsortorder', discussion_list::SORTORDER_REPLIES_ASC);
+
+        $response = $this->get_discussions($forum->id, ['sortOrder' => 'created', 'sortDirection' => 'desc']);
+
+        $this->assert_valid_response($response);
+        $result = $this->decode_response($response);
+        $this->assertSame((int) $firstpost->created, $result->summaries[0]->discussion->times->created);
+        $this->assertEquals((object) ['hasdiscussions' => true], $result->state);
+        $this->assertSame('created', $result->sortOrder);
+        $this->assertSame('desc', $result->sortDirection);
+    }
+
+    /**
      * A page past the last one returns no discussions, but still returns the total count.
      */
     public function test_get_discussions_page_out_of_range(): void {
@@ -306,6 +335,24 @@ final class forums_test extends route_testcase {
         $this->setUser(self::getDataGenerator()->create_user());
 
         $this->assert_access_denied_response($this->get_discussions($forum->id));
+    }
+
+    /**
+     * A user who is not enrolled, but can enrol in the course, gets selfenrol as true. Guest access lets them in.
+     */
+    public function test_get_discussions_selfenrol(): void {
+        $this->resetAfterTest();
+        $course = self::getDataGenerator()->create_course();
+        $forum = self::getDataGenerator()->create_module('forum', ['course' => $course->id]);
+
+        enrol_get_plugin('guest')->add_instance($course, ['status' => ENROL_INSTANCE_ENABLED]);
+        enrol_get_plugin('self')->add_instance($course, ['status' => ENROL_INSTANCE_ENABLED, 'customint6' => 1]);
+        $this->setUser(self::getDataGenerator()->create_user());
+
+        $response = $this->get_discussions($forum->id);
+
+        $this->assert_valid_response($response);
+        $this->assertTrue($this->decode_response($response)->forum->capabilities->selfenrol);
     }
 
     /**

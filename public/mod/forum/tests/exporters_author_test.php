@@ -103,7 +103,7 @@ final class exporters_author_test extends \advanced_testcase {
         $exportedauthor = $exporter->export($renderer);
 
         $this->assertCount(1, $exportedauthor->groups);
-        $this->assertEquals($group->id, $exportedauthor->groups[0]['id']);
+        $this->assertSame((int) $group->id, $exportedauthor->groups[0]['id']);
     }
 
     /**

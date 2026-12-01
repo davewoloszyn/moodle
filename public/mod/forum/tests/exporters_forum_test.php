@@ -22,6 +22,7 @@ global $CFG;
 require_once($CFG->dirroot . '/mod/forum/lib.php');
 
 use mod_forum\local\exporters\forum as forum_exporter;
+use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
  * The discussion forum tests.
@@ -30,6 +31,7 @@ use mod_forum\local\exporters\forum as forum_exporter;
  * @copyright  2019 Ryan Wyllie <ryan@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[CoversClass(forum_exporter::class)]
 final class exporters_forum_test extends \advanced_testcase {
 
     #[\Override]
@@ -95,5 +97,42 @@ final class exporters_forum_test extends \advanced_testcase {
         $exportedforum = $exporter->export($renderer);
         $this->assertEquals(true, $exportedforum->userstate['subscribed']);
         $this->assertEquals(true, $exportedforum->capabilities['viewdiscussions']);
+    }
+
+    /**
+     * Test that the selfenrol capability survives the web service return value cleaning.
+     */
+    public function test_export_selfenrol_survives_clean_returnvalue(): void {
+        global $PAGE;
+        $this->resetAfterTest();
+
+        $renderer = $PAGE->get_renderer('core');
+        $datagenerator = $this->getDataGenerator();
+        $user = $datagenerator->create_user();
+        $course = $datagenerator->create_course();
+
+        enrol_get_plugin('self')->add_instance($course, ['status' => ENROL_INSTANCE_ENABLED, 'customint6' => 1]);
+        $this->setUser($user);
+        $forum = $datagenerator->create_module('forum', ['course' => $course->id]);
+        $coursemodule = get_coursemodule_from_instance('forum', $forum->id);
+        $context = \context_module::instance($coursemodule->id);
+        $entityfactory = \mod_forum\local\container::get_entity_factory();
+        $forum = $entityfactory->get_forum_from_stdClass($forum, $context, $coursemodule, $course);
+
+        $exporter = new forum_exporter($forum, [
+            'legacydatamapperfactory' => \mod_forum\local\container::get_legacy_data_mapper_factory(),
+            'urlfactory' => \mod_forum\local\container::get_url_factory(),
+            'capabilitymanager' => (\mod_forum\local\container::get_manager_factory())->get_capability_manager($forum),
+            'user' => $user,
+            'currentgroup' => null,
+            'vaultfactory' => \mod_forum\local\container::get_vault_factory(),
+        ]);
+
+        $exported = (array) $exporter->export($renderer);
+        $cleaned = \core_external\external_api::clean_returnvalue(forum_exporter::get_read_structure(), $exported);
+
+        $this->assertTrue($exported['capabilities']['selfenrol']);
+        $this->assertArrayHasKey('selfenrol', $cleaned['capabilities']);
+        $this->assertTrue($cleaned['capabilities']['selfenrol']);
     }
 }

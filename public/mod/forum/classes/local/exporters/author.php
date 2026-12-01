@@ -178,7 +178,7 @@ class author extends exporter {
                     }
 
                     return [
-                        'id' => $group->id,
+                        'id' => (int) $group->id,
                         'name' => clean_string(format_string($group->name, true, ['context' => $context])),
                         'urls' => [
                             'image' => $imageurl ? $imageurl->out(false) : null,

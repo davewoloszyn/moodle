@@ -1,0 +1,8 @@
+issueNumber: MDL-90421
+notes:
+  mod_forum:
+    - message: >-
+        The `mod_forum_set_forum_subscription` and
+        `mod_forum_set_forum_tracking` functions now include
+        `capabilities.selfenrol` in their responses.
+      type: improved
