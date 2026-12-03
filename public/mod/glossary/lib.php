@@ -1098,7 +1098,7 @@ function glossary_print_entry(
                 );
             } else if ($printview) {
                 //If the glossary_print_entry_XXXX function doesn't exist, print default (old) print format
-                $return = glossary_print_entry_default($entry, $glossary, $cm);
+                $return = glossary_print_entry_default($entry, $glossary, $cm, $conceptheadinglevel);
             }
         }
     }
@@ -1111,14 +1111,15 @@ function glossary_print_entry(
  * @param object $entry
  * @param object $glossary
  * @param object $cm
+ * @param int $conceptheadinglevel The heading level to use for the concept.
  * @return void Output is echo'd
  */
-function glossary_print_entry_default ($entry, $glossary, $cm) {
-    global $CFG;
+function glossary_print_entry_default($entry, $glossary, $cm, int $conceptheadinglevel = 3) {
+    global $CFG, $OUTPUT;
 
     require_once($CFG->libdir . '/filelib.php');
 
-    echo $OUTPUT->heading(strip_tags($entry->concept), 4);
+    echo $OUTPUT->heading(strip_tags($entry->concept), $conceptheadinglevel);
 
     $definition = $entry->definition;
 

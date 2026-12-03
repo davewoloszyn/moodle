@@ -40,6 +40,7 @@ require_once($CFG->dirroot . '/mod/glossary/locallib.php');
 #[\PHPUnit\Framework\Attributes\CoversFunction('mod_glossary_get_comments')]
 #[\PHPUnit\Framework\Attributes\CoversFunction('glossary_get_entries_by_letter')]
 #[\PHPUnit\Framework\Attributes\CoversFunction('glossary_get_entries_to_approve')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('glossary_print_entry_default')]
 final class lib_test extends \advanced_testcase {
 
     public function test_glossary_view(): void {
@@ -1129,5 +1130,38 @@ final class lib_test extends \advanced_testcase {
         [$entries, $count] = glossary_get_entries_by_letter($glossary, $context, 'SPECIAL', 0, 0);
         $this->assertEquals(3, $count);
         $this->assertEqualsCanonicalizing([$e4->id, $e5->id, $e6->id], array_column($entries, 'id'));
+    }
+
+    /**
+     * Test the default print format, used when a display format has no print function.
+     */
+    public function test_glossary_print_entry_default(): void {
+        global $OUTPUT, $PAGE;
+        $this->resetAfterTest();
+
+        $course = $this->getDataGenerator()->create_course();
+        $glossary = $this->getDataGenerator()->create_module('glossary', ['course' => $course->id]);
+        $cm = get_coursemodule_from_instance('glossary', $glossary->id);
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_glossary');
+        $entry = $generator->create_content($glossary, ['concept' => 'Printed concept']);
+
+        // Render HTML headings, not the CLI renderer's plain text ones.
+        $PAGE->initialise_theme_and_output();
+        $clioutput = $OUTPUT;
+        $OUTPUT = new \core_renderer($PAGE, RENDERER_TARGET_GENERAL);
+        try {
+            ob_start();
+            glossary_print_entry_default($entry, $glossary, $cm, 2);
+            $output = ob_get_clean();
+            $this->assertMatchesRegularExpression('~<h2[^>]*>Printed concept</h2>~', $output);
+
+            // The heading level defaults to 3.
+            ob_start();
+            glossary_print_entry_default($entry, $glossary, $cm);
+            $output = ob_get_clean();
+            $this->assertMatchesRegularExpression('~<h3[^>]*>Printed concept</h3>~', $output);
+        } finally {
+            $OUTPUT = $clioutput;
+        }
     }
 }
