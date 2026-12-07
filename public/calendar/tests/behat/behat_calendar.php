@@ -81,10 +81,20 @@ class behat_calendar extends behat_base {
     /**
      * Create event.
      *
+     * If the data sets no start date or duration, the event lasts a day. It starts "now", so this keeps
+     * it on "today" if the clock passes midnight before a later step looks for it.
+     *
      * @Given /^I create a calendar event:$/
      * @param TableNode $data
      */
     public function i_create_a_calendar_event($data) {
+        $rows = $data->getRows();
+        if (!preg_grep('/timestart|duration|^Date$|^Until$/i', array_column($rows, 0))) {
+            $rows[] = ['id_duration_2', '1'];
+            $rows[] = ['id_timedurationminutes', '1440'];
+            $data = new TableNode($rows);
+        }
+
         // Get the event name.
         $eventname = $data->getRow(1);
         $eventname = $eventname[1];
