@@ -55,7 +55,12 @@ class behat_mod_forum extends behat_base {
             new behat_component_named_selector(
                 'Post',
                 [
-                    ".//*[@data-region-content='forum-post-core-subject'][normalize-space(.) = %locator%]" .
+                    // Locates a post by its exact subject, or by "<subject> by <author>" when the subject is not
+                    // unique on the page. Views that render the subject as a breadcrumb, such as the user's posts
+                    // page, are not supported.
+                    ".//*[@data-region-content='forum-post-core-subject'][normalize-space(.) = %locator% or " .
+                    "concat(normalize-space(.), ' by ', normalize-space(ancestor::header[1]//*[@data-region='author-name'] | " .
+                    "following-sibling::div[1]/a[1])) = %locator%]" .
                     "/ancestor::article[1]",
                 ]
             ),

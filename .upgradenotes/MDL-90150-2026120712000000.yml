@@ -1,0 +1,16 @@
+issueNumber: MDL-90150
+notes:
+  mod_forum:
+    - message: >-
+        The invalid `aria-label` attribute has been removed from the
+        `data-content="forum-post"` container in the
+        `mod_forum/forum_discussion_post` and
+        `mod_forum/forum_discussion_nested_v2_first_post` templates. The
+        enclosing `article` element still provides the post's accessible name
+        through `aria-labelledby`. Behat steps that located a post with an
+        XPath such as `//div[@aria-label='Subject by Author']` should use the
+        new `mod_forum > Post` named selector instead. It matches a post by its
+        exact subject, or by "<subject> by <author>" when the subject is not
+        unique, for example
+        `And I click on "Edit" "link" in the "Post subject by Student 1" "mod_forum > Post"`.
+      type: changed
