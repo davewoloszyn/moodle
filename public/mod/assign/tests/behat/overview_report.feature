@@ -35,6 +35,9 @@ Feature: Testing overview integration in mod_assign
       | assign   | Date assign    | C1     | assign1  | ##1 Jan 2040 08:00## | 1                                   | 0                |
       | assign   | No submissions | C1     | assign2  | ##tomorrow noon##    | 1                                   | 0                |
       | assign   | Pending grades | C1     | assign3  |                      | 1                                   | 0                |
+    # A submission still needs grading if it was modified in the same second as its grade. Freeze the clock
+    # so the submissions and the grade below always share a timestamp, and any later grade is more recent.
+    And the time is frozen at "-1 minute"
     And the following "mod_assign > submissions" exist:
       | assign         | user     | onlinetext                          |
       | Date assign    | student1 | This is a submission for assignment |
@@ -43,6 +46,7 @@ Feature: Testing overview integration in mod_assign
     And the following "grade grades" exist:
       | gradeitem      | user     | grade |
       | Pending grades | student1 | 50    |
+    And the time is no longer frozen
 
   Scenario: The assign overview report should generate log events
     Given I am on the "Course 1" "course > activities > assign" page logged in as "teacher1"
