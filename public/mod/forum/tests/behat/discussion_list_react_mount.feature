@@ -26,6 +26,8 @@ Feature: The React discussion list is mounted on the forum page for the list for
 
   @javascript
   Scenario Outline: The React discussion list root is mounted for the list forum types
+    Given the following config values are set as admin:
+      | forum_react_discussionlist | 1 |
     When I am on the "<forum>" "forum activity" page logged in as teacher1
     Then ".mod_forum-discussionlist" "css_element" should exist
 
@@ -37,6 +39,8 @@ Feature: The React discussion list is mounted on the forum page for the list for
       | News forum     |
 
   Scenario Outline: The React discussion list root is not mounted for the other forum types
+    Given the following config values are set as admin:
+      | forum_react_discussionlist | 1 |
     When I am on the "<forum>" "forum activity" page logged in as teacher1
     Then "[data-react-component='@moodle/lms/mod_forum/discussionlist/DiscussionList']" "css_element" should not exist
 
@@ -45,3 +49,8 @@ Feature: The React discussion list is mounted on the forum page for the list for
       | Social forum |
       | Single forum |
       | Blog forum   |
+
+  Scenario: The legacy discussion list is used when the React discussion list flag is off
+    When I am on the "General forum" "forum activity" page logged in as teacher1
+    Then "[data-react-component='@moodle/lms/mod_forum/discussionlist/DiscussionList']" "css_element" should not exist
+    And "[id^='discussion-list-']" "css_element" should exist
