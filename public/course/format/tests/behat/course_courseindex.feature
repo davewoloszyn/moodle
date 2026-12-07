@@ -69,12 +69,21 @@ Feature: Course index depending on role
     And I set the field "Course full name" to "<span lang=\"en\" class=\"multilang\">My course</span><span lang=\"es\" class=\"multilang\">Mi curso</span>"
     And I press "Save and display"
     # Course title should be displayed in the course index heading.
-    And I should see "My course" in the "courseindexdrawerheading" "region"
+    And "My course" "heading" should exist in the "theme_boost-drawers-courseindex" "region"
     And I click on "Activity sample 1" "link" in the "#courseindex" "css_element"
     And I should not see "Activity sample 2" in the "region-main" "region"
     # Check course title link goes to the course main page.
-    When I click on "My course" "link" in the "courseindexdrawerheading" "region"
+    When I click on "My course" "link" in the "theme_boost-drawers-courseindex" "region"
     Then I should see "Activity sample 2" in the "region-main" "region"
+
+  @javascript @accessibility
+  Scenario: Course index drawer meets accessibility standards
+    Given I am on the "C1" "Course" page logged in as "teacher1"
+    Then "Course 1" "heading" should exist in the "theme_boost-drawers-courseindex" "region"
+    And "Course index" "navigation" should exist
+    # cat.semantics is the narrowest tag carrying landmark-unique and heading-order
+    # without pulling in the best-practice region rule (tagged cat.keyboard).
+    And the page should meet accessibility standards with "cat.semantics" extra tests
 
   @javascript
   Scenario: Course index as a teacher
