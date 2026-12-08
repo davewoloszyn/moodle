@@ -22,6 +22,11 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ResponseInterface;
 
+defined('MOODLE_INTERNAL') || die();
+
+global $CFG;
+require_once($CFG->dirroot . '/mod/forum/lib.php');
+
 /**
  * Tests for the mod_forum forums REST API route.
  *
@@ -77,6 +82,9 @@ final class forums_test extends route_testcase {
         ]);
 
         $this->assert_valid_response($response);
+        $result = $this->decode_response($response);
+        // The forum block and the notices are tested in test_get_discussions_forum_and_notices.
+        unset($result->forum, $result->notices);
         $this->assertEquals((object) [
             'summaries' => [],
             'state' => (object) ['hasdiscussions' => false],
@@ -85,7 +93,7 @@ final class forums_test extends route_testcase {
             'perPage' => 10,
             'sortOrder' => 'group',
             'sortDirection' => 'asc',
-        ], $this->decode_response($response));
+        ], $result);
     }
 
     /**
@@ -98,6 +106,8 @@ final class forums_test extends route_testcase {
         $response = $this->get_discussions($forum->id);
 
         $this->assert_valid_response($response);
+        $result = $this->decode_response($response);
+        unset($result->forum, $result->notices);
         $this->assertEquals((object) [
             'summaries' => [],
             'state' => (object) ['hasdiscussions' => false],
@@ -106,7 +116,119 @@ final class forums_test extends route_testcase {
             'perPage' => forums::DEFAULT_PERPAGE,
             'sortOrder' => 'lastpost',
             'sortDirection' => 'desc',
-        ], $this->decode_response($response));
+        ], $result);
+    }
+
+    /**
+     * The response has the forum block and the notices the user should see, for each forum type and role.
+     *
+     * @param array $forumoptions Extra options for the forum generator
+     * @param string $role The role the user has in the course
+     * @param int $groupmode The expected group mode of the forum
+     * @param bool $create Whether the user can start a discussion
+     * @param bool $grade Whether the user can grade
+     * @param string[] $kinds The kinds of the expected notices
+     */
+    #[DataProvider('get_discussions_forum_and_notices_provider')]
+    public function test_get_discussions_forum_and_notices(
+        array $forumoptions,
+        string $role,
+        int $groupmode,
+        bool $create,
+        bool $grade,
+        array $kinds,
+    ): void {
+        $this->resetAfterTest();
+        $course = self::getDataGenerator()->create_course();
+        $forum = self::getDataGenerator()->create_module('forum', ['course' => $course->id] + $forumoptions);
+        $this->setUser(self::getDataGenerator()->create_and_enrol($course, $role));
+
+        $response = $this->get_discussions($forum->id);
+
+        $this->assert_valid_response($response);
+        $result = $this->decode_response($response);
+        $this->assertSame(['state', 'userstate', 'capabilities', 'urls'], array_keys((array) $result->forum));
+        $this->assertSame($groupmode, $result->forum->state->groupmode);
+        $this->assertEquals((object) [
+            'create' => $create,
+            'subscribe' => true,
+            'grade' => $grade,
+        ], $result->forum->capabilities);
+        $this->assertSame(['create'], array_keys((array) $result->forum->urls));
+        $this->assertSame($kinds, array_column($result->notices, 'kind'));
+    }
+
+    /**
+     * Data provider for test_get_discussions_forum_and_notices.
+     *
+     * Each type has a role that gets a notice and can't start a discussion, or gets none, so that both outcomes are tested.
+     *
+     * @return array
+     */
+    public static function get_discussions_forum_and_notices_provider(): array {
+        return [
+            'General forum, student' => [[], 'student', NOGROUPS, true, false, []],
+            'General forum, teacher' => [[], 'editingteacher', NOGROUPS, true, true, []],
+            'Each person posts one discussion, student' => [['type' => 'eachuser'], 'student', NOGROUPS, true, false, ['eachuser']],
+            'Each person posts one discussion, teacher' => [
+                ['type' => 'eachuser'], 'editingteacher', NOGROUPS, true, true, ['eachuser'],
+            ],
+            'Q and A forum, student' => [['type' => 'qanda'], 'student', NOGROUPS, false, false, ['qanda']],
+            'Q and A forum, teacher' => [['type' => 'qanda'], 'editingteacher', NOGROUPS, true, true, []],
+            'News forum, student' => [['type' => 'news'], 'student', NOGROUPS, false, false, []],
+            'News forum, teacher' => [['type' => 'news'], 'editingteacher', NOGROUPS, true, true, []],
+            'Separate groups, student without a group' => [
+                ['groupmode' => SEPARATEGROUPS], 'student', SEPARATEGROUPS, false, false, ['group'],
+            ],
+            'Separate groups, teacher' => [['groupmode' => SEPARATEGROUPS], 'editingteacher', SEPARATEGROUPS, true, true, []],
+        ];
+    }
+
+    /**
+     * The tracked and subscribed flags follow the forum tracking type and the user's subscription.
+     *
+     * @param int $trackingtype The forum tracking type
+     * @param bool $subscribe Whether the user is subscribed to the forum
+     * @param int $tracked The expected tracked flag
+     * @param int $subscribed The expected subscribed flag
+     */
+    #[DataProvider('get_discussions_user_state_provider')]
+    public function test_get_discussions_user_state(int $trackingtype, bool $subscribe, int $tracked, int $subscribed): void {
+        global $DB;
+        $this->resetAfterTest();
+        // The subscriptions cache is static, and ids repeat between data sets.
+        \mod_forum\subscriptions::reset_forum_cache();
+        set_config('forum_trackreadposts', 1);
+        $course = self::getDataGenerator()->create_course();
+        $forum = self::getDataGenerator()->create_module('forum', ['course' => $course->id, 'trackingtype' => $trackingtype]);
+        $student = self::getDataGenerator()->create_and_enrol($course, 'student');
+        $DB->set_field('user', 'trackforums', 1, ['id' => $student->id]);
+        $this->setUser(\core_user::get_user($student->id));
+        if ($subscribe) {
+            \mod_forum\subscriptions::subscribe_user($student->id, $forum);
+        }
+
+        $response = $this->get_discussions($forum->id);
+
+        $this->assert_valid_response($response);
+        $this->assertEquals(
+            (object) ['tracked' => $tracked, 'subscribed' => $subscribed],
+            $this->decode_response($response)->forum->userstate,
+        );
+    }
+
+    /**
+     * Data provider for test_get_discussions_user_state.
+     *
+     * @return array
+     */
+    public static function get_discussions_user_state_provider(): array {
+        return [
+            'Tracking optional, subscribed' => [FORUM_TRACKING_OPTIONAL, true, 1, 1],
+            'Tracking optional, not subscribed' => [FORUM_TRACKING_OPTIONAL, false, 1, 0],
+            'Tracking off, subscribed' => [FORUM_TRACKING_OFF, true, 0, 1],
+            'Tracking off, not subscribed' => [FORUM_TRACKING_OFF, false, 0, 0],
+        ];
     }
 
     /**
