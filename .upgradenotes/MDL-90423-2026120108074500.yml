@@ -1,0 +1,13 @@
+issueNumber: MDL-90423
+notes:
+  mod_forum:
+    - message: >-
+        The `GET /api/rest/v2/mod_forum/forums/{forumId}/discussions` REST API
+        route now filters the discussions by group when the forum is in group
+        mode. When `groupId` is not given, the current group of the user in the
+        activity is used, and a `groupId` of 0 requests all participants. A
+        `groupId` the user cannot access, or 0 when the user cannot see all
+        participants, is rejected, unlike `mod_forum_get_groups_from_groupid()`,
+        which uses the given group as it is. The response now includes
+        `groups.current` and `groups.options` when the forum is in group mode.
+      type: changed
