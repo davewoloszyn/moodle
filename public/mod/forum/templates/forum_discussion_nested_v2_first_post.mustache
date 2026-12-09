@@ -27,6 +27,28 @@
 
     Example context (json):
     {
+        "id": 1,
+        "discussionid": 1,
+        "subject": "Course introduction",
+        "replysubject": "Re: Course introduction",
+        "label": "Course introduction by Teacher 1",
+        "message": "<p>Welcome to the course. Please introduce yourself in this discussion.</p>",
+        "timecreated": 1764547200,
+        "firstpost": true,
+        "author": {
+            "id": 2,
+            "fullname": "Teacher 1",
+            "urls": {
+                "profile": "https://example.com/user/view.php?id=2"
+            }
+        },
+        "showactionmenu": true,
+        "capabilities": {
+            "view": true
+        },
+        "urls": {
+            "view": "https://example.com/mod/forum/discuss.php?d=1#p1"
+        }
     }
 }}
 <article
@@ -42,7 +64,7 @@
     {{! The firstpost and starter classes below aren't used for anything other than to identify the first post in behat. }}
     <div
         class="d-flex focus-target mb-4 {{#firstpost}}firstpost starter{{/firstpost}}"
-        aria-label="{{label}}"
+        data-post-label="{{label}}"
         data-post-id="{{id}}" data-content="forum-post"
     >
         {{#isfirstunread}}<a id="unread" aria-hidden="true"></a>{{/isfirstunread}}
