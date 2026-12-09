@@ -44,7 +44,11 @@ Feature: View discussion while grading in a forum
     And I should not see "I disagree"
 
   Scenario: Viewing a discussion while grading is fullscreen
-    Given I am on the "Gradable forum" "forum activity" page logged in as teacher
+    # Full screen in Chrome can leave a small viewport, where an open course index shows its backdrop over the page.
+    Given the following "user preferences" exist:
+      | user    | preference        | value |
+      | teacher | drawer-open-index | 0     |
+    And I am on the "Gradable forum" "forum activity" page logged in as teacher
     And I press "Grade users"
     # Uses the aria-label for the menu in in the grading interface.
     And I press "Actions for the grader interface"
