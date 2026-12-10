@@ -183,7 +183,7 @@ function CourseindexResizer({
     false,
     {
       fileName: "public/theme/boost/js/esm/src/courseindex_resizer.tsx",
-      lineNumber: 256,
+      lineNumber: 258,
       columnNumber: 9
     },
     this

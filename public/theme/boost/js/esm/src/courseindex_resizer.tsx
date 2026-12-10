@@ -130,6 +130,8 @@ export default function CourseindexResizer({
     const persistWidth = useCallback((value: number) => {
         const pending = new Pending('theme_boost/courseindex_resizer:save');
         Fetch.performPost('core_user', `current/preferences/${preference}`, {body: {value}})
+            // A failed save is deliberately ignored: the width is a cosmetic preference, so the drawer keeps its
+            // new width for this page view and the user is not interrupted. The next resize will try again.
             .catch(() => null)
             .finally(() => {
                 pending.resolve();
