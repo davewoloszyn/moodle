@@ -61,7 +61,10 @@ $fmtoptions = array(
     'context' => $context);
 
 $PAGE->set_pagelayout('print');
-$PAGE->set_title(get_string("modulenameplural", "glossary"));
+$PAGE->set_title(implode(moodle_page::TITLE_SEPARATOR, [
+    get_string('printerfriendly', 'glossary'),
+    format_string($glossary->name, true, $fmtoptions),
+]));
 $PAGE->set_heading($course->fullname);
 $PAGE->set_show_navigation_footer(false);
 echo $OUTPUT->header();
@@ -167,6 +170,7 @@ include_once("sql.php");
 
 $entriesshown = 0;
 $currentpivot = '';
+$pivotheadingshown = false;
 
 $site = $DB->get_record("course", array("id"=>1));
 
@@ -178,14 +182,13 @@ echo  html_writer::tag('div', $printiconlink, array('class' => 'displayprinticon
 
 echo html_writer::tag('div', userdate(time()), array('class' => 'displaydate'));
 
+echo $OUTPUT->heading(format_string($glossary->name, true, $fmtoptions), 1);
+
 $sitename = get_string("site") . ': <span class="strong">' . format_string($site->fullname) . '</span>';
 echo html_writer::tag('div', $sitename, array('class' => 'sitename'));
 
 $coursename = get_string("course") . ': <span class="strong">' . format_string($course->fullname) . ' ('. format_string($course->shortname) . ')</span>';
 echo html_writer::tag('div', $coursename, array('class' => 'coursename'));
-
-$modname = get_string("modulename","glossary") . ': <span class="strong">' . format_string($glossary->name, true) . '</span>';
-echo html_writer::tag('div', $modname, array('class' => 'modname'));
 
 if ( $allentries ) {
     foreach ($allentries as $entry) {
@@ -212,11 +215,24 @@ if ( $allentries ) {
                     $user = mod_glossary_entry_query_builder::get_user_from_record($entry);
                     $pivottoshow = fullname($user);
                 }
-                echo html_writer::tag('div', clean_text($pivottoshow), array('class' => 'mdl-align strong'));
+                echo html_writer::div($OUTPUT->heading(clean_text($pivottoshow), 2), 'glossarycategoryheader mdl-align');
+                $pivotheadingshown = true;
             }
         }
 
-        glossary_print_entry($course, $cm, $glossary, $entry, $mode, $hook, 1, $displayformat, true);
+        // Concepts sit under the category headings when there are any, otherwise directly under the page heading.
+        glossary_print_entry(
+            $course,
+            $cm,
+            $glossary,
+            $entry,
+            $mode,
+            $hook,
+            1,
+            $displayformat,
+            true,
+            $pivotheadingshown ? 3 : 2,
+        );
     }
     // The all entries value may be a recordset or an array.
     if ($allentries instanceof moodle_recordset) {
