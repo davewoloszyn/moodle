@@ -37,7 +37,9 @@ export const init = () => {
     const pendingPromise = new Pending();
 
     // Add event listeners for click and enter/space keys.
-    jQuery('[data-downloadcourse]').on('click keydown', (e) => {
+    // Delegate from the document: the link is in the secondary navigation, which React renders
+    // after page load and may render again, replacing the element a direct listener was bound to.
+    jQuery(document).on('click keydown', '[data-downloadcourse]', (e) => {
         if (e.type === 'click' || e.which === enter || e.which === space) {
             e.preventDefault();
             displayDownloadConfirmation(e.currentTarget);
