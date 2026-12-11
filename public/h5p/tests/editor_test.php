@@ -231,6 +231,33 @@ final class editor_test extends advanced_testcase {
     }
 
     /**
+     * Test that the editor strings can be read from every H5P editor language file.
+     *
+     * Every translation must provide the same strings as the English file. Nested objects (such as the
+     * H5P Hub 'filters', removed as described in the editor library readme_moodle.txt) break the parsing,
+     * causing PHP warnings and missing strings for non-English users.
+     */
+    public function test_get_editor_translations_all_languages(): void {
+        global $CFG;
+
+        $editor = new editor();
+        $method = new \ReflectionMethod(editor::class, 'get_editor_translations');
+
+        $expected = array_keys($method->invoke($editor, 'en'));
+        sort($expected);
+        $this->assertNotEmpty($expected);
+
+        $languagefiles = glob($CFG->dirroot . autoloader::get_h5p_editor_library_base('language/*.js'));
+        $this->assertNotEmpty($languagefiles);
+        foreach ($languagefiles as $languagefile) {
+            $language = basename($languagefile, '.js');
+            $actual = array_keys($method->invoke($editor, $language));
+            sort($actual);
+            $this->assertSame($expected, $actual, "Unexpected editor strings in language/{$language}.js");
+        }
+    }
+
+    /**
      * Test new content creation.
      */
     public function test_save_content(): void {

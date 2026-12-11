@@ -244,43 +244,6 @@ H5PEditor.language.core = {
   allNew: 'Vse novo',
   filterBy: 'Filtriraj po',
   filter: 'Filter',
-  filters: {
-    level: {
-      dropdownLabel: 'Stopnja',
-      dialogHeader: 'Izberi stopnjo izobrazbe',
-      dialogButtonLabel: 'Filtriraj po stopnji izobrazbe',
-    },
-    language: {
-      dropdownLabel: 'Jezik',
-      dialogHeader: 'Izberi jezik',
-      dialogButtonLabel: 'Filtriraj po jeziku',
-      searchPlaceholder: 'Vnos jezika za iskanje',
-    },
-    reviewed: {
-      dropdownLabel: 'Pregledano',
-      dialogHeader: 'Pregledana vsebina',
-      dialogButtonLabel: 'Filtriraj pregledano',
-      optionLabel: 'Prikaži samo pregledano vsebino',
-    },
-    contentTypes: {
-      dropdownLabel: 'Tip vsebine',
-      dialogHeader: 'Izberi tip vsebine',
-      dialogButtonLabel: 'Filtriraj po tipu vsebine',
-      searchPlaceholder: 'Vnos tipa vsebine za iskanje',
-    },
-    disciplines: {
-      dropdownLabel: 'Področje',
-      dialogHeader: 'Izberi področje',
-      dialogButtonLabel: 'Filtriraj po področju',
-      searchPlaceholder: 'Vnos področja za iskanje',
-    },
-    licenses: {
-      dropdownLabel: 'Licence',
-      dialogHeader: 'Izberi licenco uporabe',
-      dialogButtonLabel: 'Filtriraj po licenci',
-      options: { modified: 'Dovoljene spremembe', commercial: 'Dovoljena komercialna raba' },
-    },
-  },
   clearFilters: 'Počisti vse filtre',
   contentSearchFieldPlaceholder: 'Iskanje vsebine',
   loadingContentTitle: 'Nalagamo vsebino ...',

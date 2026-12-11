@@ -250,43 +250,6 @@ H5PEditor.language.core = {
   allNew: 'Alle neuen Inhalte',
   filterBy: 'Filtern nach',
   filter: 'Filter',
-  filters: {
-    level: {
-      dropdownLabel: 'Niveau',
-      dialogHeader: 'Wähle den Schwierigkeitsgrad',
-      dialogButtonLabel: 'Nach Schwierigkeitsgrad filtern',
-    },
-    language: {
-      dropdownLabel: 'Sprache',
-      dialogHeader: 'Wähle die Sprache(n)',
-      dialogButtonLabel: 'Nach Sprachen filtern',
-      searchPlaceholder: 'Tippe, um nach Sprachen zu suchen',
-    },
-    reviewed: {
-      dropdownLabel: 'Überprüft',
-      dialogHeader: 'Überprüfter Inhalt',
-      dialogButtonLabel: 'Filtern',
-      optionLabel: 'Nur überprüften Inhalt anzeigen',
-    },
-    contentTypes: {
-      dropdownLabel: 'Inhaltstypen',
-      dialogHeader: 'Wähle Inhaltstyp(en) aus',
-      dialogButtonLabel: 'Nach Inhaltstypen filtern',
-      searchPlaceholder: 'Tippe, um nach Inhaltstypen zu suchen',
-    },
-    disciplines: {
-      dropdownLabel: 'Fach',
-      dialogHeader: 'Wähle das Fach / die Fächer aus',
-      dialogButtonLabel: 'Nach Fächern filtern',
-      searchPlaceholder: 'Tippe, um nach Fächern zu suchen',
-    },
-    licenses: {
-      dropdownLabel: 'Lizenz',
-      dialogHeader: 'Wähle die von dir bevorzugten Nutzungsrechte aus',
-      dialogButtonLabel: 'Nach Lizenzen filtern',
-      options: { modified: 'Darf verändert werden', commercial: 'Erlaubt kommerzielle Nutzung' },
-    },
-  },
   clearFilters: 'Alle Filter zurücksetzen',
   contentSearchFieldPlaceholder: 'Nach Inhalt suchen',
   loadingContentTitle: 'Wir laden den Inhalt für dich...',

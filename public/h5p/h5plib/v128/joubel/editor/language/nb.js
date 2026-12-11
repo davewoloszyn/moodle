@@ -241,43 +241,6 @@ H5PEditor.language.core = {
   allNew: 'Alt nytt',
   filterBy: 'Filtrer etter',
   filter: 'Filtrer',
-  filters: {
-    level: {
-      dropdownLabel: 'Nivå',
-      dialogHeader: 'Velg utdanningsnivå',
-      dialogButtonLabel: 'Filtrer etter utdanningsnivå',
-    },
-    language: {
-      dropdownLabel: 'Språk',
-      dialogHeader: 'Velg språk',
-      dialogButtonLabel: 'Filtrer etter språk',
-      searchPlaceholder: 'Velg ett eller flere språk',
-    },
-    reviewed: {
-      dropdownLabel: 'Gjennomgått',
-      dialogHeader: 'Gjennomgått innhold',
-      dialogButtonLabel: 'Filtrer',
-      optionLabel: 'Vis bare gjennomgått innhold',
-    },
-    contentTypes: {
-      dropdownLabel: 'Innholdstyper',
-      dialogHeader: 'Velg innholdstype(r)',
-      dialogButtonLabel: 'Filtrer på innholdstyper',
-      searchPlaceholder: 'Velg en eller flere innholdstyper',
-    },
-    disciplines: {
-      dropdownLabel: 'Disiplin',
-      dialogHeader: 'Velg din disiplin',
-      dialogButtonLabel: 'Filtrer disipliner',
-      searchPlaceholder: 'Velg en eller flere disipliner',
-    },
-    licenses: {
-      dropdownLabel: 'Lisens',
-      dialogHeader: 'Velg rettigheter for bruk',
-      dialogButtonLabel: 'Filtrer på lisenser',
-      options: { modified: 'Kan endres', commercial: 'Tillater kommersiell bruk' },
-    },
-  },
   clearFilters: 'Nullstill alle filtre',
   contentSearchFieldPlaceholder: 'Søk etter innhold',
   loadingContentTitle: 'Vi laster innhold for deg...',

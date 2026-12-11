@@ -30,5 +30,9 @@ Changed:
        must be replaced with H5PCore).
  * Add "use stdClass;" in h5peditor.class.php and h5peditor-file.class.php (check that it's still used before replacing it when
    upgrading the library).
- * Edit language/en.js and remove the content for 'filters' (it's a JSON with several fields, such as level or language).
+ * Edit all the JS files in the language folder and remove the 'filters' property (it's a nested object
+   with several fields, such as level or language, only used by the H5P Hub). Nested objects can't be parsed by
+   \core_h5p\helper::parse_js_array(), so leaving them causes warnings and missing editor strings for non-English users.
+   From the language/ folder, this can be done with:
+     perl -0pi -e 's/^\h*filters:\s*(\{(?:[^{}]++|(?1))*\}),?\h*\R//m' *.js
  * Update the version of this library in thirdpartylibs.xml.
