@@ -160,8 +160,19 @@ final class array_of_things_test extends route_testcase {
             $valueparamtype,
         );
 
-        $this->expectException(\invalid_parameter_exception::class);
+        $this->expectException(\core\exception\unprocessable_entity_exception::class);
         $object->validate_data($data);
+    }
+
+    public function test_validation_reports_each_invalid_item(): void {
+        $object = new array_of_things(param::INT);
+
+        try {
+            $object->validate_data([1, 'two', 3, 'four']);
+            $this->fail('Expected the data to be rejected');
+        } catch (\core\exception\unprocessable_entity_exception $e) {
+            $this->assertSame(['#/1', '#/3'], array_column($e->errors, 'pointer'));
+        }
     }
 
     /**

@@ -51,4 +51,20 @@ abstract class field_errors_exception extends moodle_exception implements respon
         $tokens = array_map(fn (string $name): string => rawurlencode(strtr($name, ['~' => '~0', '/' => '~1'])), $path);
         return ['pointer' => '#/' . implode('/', $tokens), 'code' => $code, 'detail' => $detail];
     }
+
+    /**
+     * Move problem entries below a request member, for example when they were found by the schema of a nested object.
+     *
+     * @param array<array{pointer: string, code: string, detail: string}> $errors Entries pointing relative to the member
+     * @param string[] $path The names leading to the member, for example 'profile'
+     * @return array<array{pointer: string, code: string, detail: string}>
+     */
+    public static function prefix_errors(array $errors, array $path): array {
+        return array_map(function (array $error) use ($path): array {
+            $tokens = array_filter(explode('/', substr($error['pointer'], 2)), fn (string $token): bool => $token !== '');
+            $names = array_map(fn (string $token): string => strtr(rawurldecode($token), ['~1' => '/', '~0' => '~']), $tokens);
+
+            return self::error($error['code'], $error['detail'], ...$path, ...$names);
+        }, $errors);
+    }
 }

@@ -16,6 +16,9 @@
 
 namespace core\router\schema\objects;
 
+use core\exception\field_errors_exception;
+use core\exception\invalid_parameter_exception;
+use core\exception\unprocessable_entity_exception;
 use core\router\schema\openapi_base;
 use core\router\schema\specification;
 
@@ -93,9 +96,51 @@ abstract class type_base extends openapi_base {
     }
 
     /**
+     * Whether a value is required for this type.
+     *
+     * @return bool
+     */
+    public function is_required(): bool {
+        return false;
+    }
+
+    /**
      * Validate the data against the type.
      *
      * @param mixed $data
+     * @return mixed The validated data
+     * @throws unprocessable_entity_exception If the data is not valid, listing every problem found
      */
     abstract public function validate_data(mixed $data);
+
+    /**
+     * Validate a value which sits at a path in a larger request, adding every problem found to the list.
+     *
+     * @param type_base $type The type of the value
+     * @param mixed $data
+     * @param string[] $path The names leading to the value in the request, for example ['profile', 'city']
+     * @param array $errors The problem entries found so far, see field_errors_exception::error()
+     * @return mixed The validated data, or null if it was not valid
+     */
+    protected function validate_child(type_base $type, mixed $data, array $path, array &$errors): mixed {
+        try {
+            return $type->validate_data($data);
+        } catch (field_errors_exception $e) {
+            array_push($errors, ...field_errors_exception::prefix_errors($e->errors, $path));
+        } catch (invalid_parameter_exception) {
+            $errors[] = field_errors_exception::error('invalidvalue', get_string('invalidvalue', 'error'), ...$path);
+        }
+
+        return null;
+    }
+
+    /**
+     * Build the problem entry for a value of the wrong kind.
+     *
+     * @param string[] $path The names leading to the value, relative to the value being validated
+     * @return array{pointer: string, code: string, detail: string}
+     */
+    protected function get_invalid_value_error(array $path = []): array {
+        return field_errors_exception::error('invalidvalue', get_string('invalidvalue', 'error'), ...$path);
+    }
 }

@@ -69,6 +69,19 @@ final class unprocessable_entity_response_test extends route_testcase {
         $this->assertSame('#/profile/a~1b~0c%20d', $error['pointer']);
     }
 
+    public function test_errors_are_prefixed_with_a_path(): void {
+        $errors = [
+            field_errors_exception::error('invalidvalue', 'a', 'city'),
+            field_errors_exception::error('malformedjson', 'b'),
+            field_errors_exception::error('unknownfield', 'c', 'a/b', '1'),
+        ];
+
+        $this->assertSame(
+            ['#/address/city', '#/address', '#/address/a~1b/1'],
+            array_column(field_errors_exception::prefix_errors($errors, ['address']), 'pointer'),
+        );
+    }
+
     /**
      * Only the responses for exceptions which carry errors document the errors member.
      *

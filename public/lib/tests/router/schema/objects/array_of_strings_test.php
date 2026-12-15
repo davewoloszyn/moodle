@@ -83,9 +83,20 @@ final class array_of_strings_test extends route_testcase {
             valueparamtype: $valueparamtype,
         );
 
-        $this->expectException(\invalid_parameter_exception::class);
+        $this->expectException(\core\exception\unprocessable_entity_exception::class);
 
         $object->validate_data($data);
+    }
+
+    public function test_validation_reports_each_invalid_entry(): void {
+        $object = new array_of_strings(keyparamtype: param::ALPHANUM, valueparamtype: param::INT);
+
+        try {
+            $object->validate_data(['ok' => 1, 'bad' => 'text', 'array' => [1]]);
+            $this->fail('Expected the data to be rejected');
+        } catch (\core\exception\unprocessable_entity_exception $e) {
+            $this->assertSame(['#/bad', '#/array'], array_column($e->errors, 'pointer'));
+        }
     }
 
     /**

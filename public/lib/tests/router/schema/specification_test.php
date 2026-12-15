@@ -640,6 +640,38 @@ final class specification_test extends route_testcase {
         $this->assertTrue($requestschema->get->requestBody->required);
     }
 
+    public function test_request_body_documents_validation_response(): void {
+        $spec = new specification();
+        $body = new request_body(
+            content: new payload_response_type(
+                schema: new \core\router\schema\objects\schema_object(content: [
+                    'name' => new \core\router\schema\objects\scalar_type(param::TEXT, required: true, maxlength: 10),
+                    'level' => new \core\router\schema\objects\scalar_type(param::TEXT, enum: ['a', 'b']),
+                ]),
+            ),
+        );
+
+        $routeschema = fn (route $route) => $spec->get_openapi_schema_for_route(
+            route: $route,
+            component: '',
+            path: '/example/path',
+        );
+
+        $withbody = $routeschema(new route(path: '/example/path', method: ['POST'], requestbody: $body));
+        $this->assertArrayHasKey(422, $withbody->post->responses);
+
+        $without = $routeschema(new route(path: '/example/path'));
+        $this->assertArrayNotHasKey(422, $without->get->responses);
+
+        $schema = $body->get_body_for_request($this->get_request_for_routed_route(
+            new route(path: '/example/path', method: ['POST'], requestbody: $body),
+            '/example/path',
+        ))->get_schema()->get_openapi_description($spec);
+        $this->assertSame(['name'], $schema->required);
+        $this->assertSame(10, $schema->properties->name->maxLength);
+        $this->assertSame(['a', 'b', null], $schema->properties->level->enum);
+    }
+
     public function test_route_security_in_schema(): void {
         $spec = new specification();
 
