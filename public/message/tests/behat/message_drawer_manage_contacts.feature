@@ -130,3 +130,12 @@ Feature: Manage contacts
       | messagingallusers | 0 |
     When I reload the page
     Then I should see "Contact request sent"
+
+  Scenario: Arrow keys skip hidden items in the conversation actions menu
+    Given I log in as "student1"
+    And I open messaging
+    And I select "Student 2" user in messaging
+    And I click on "Conversation actions menu" "button"
+    When I press the down key
+    And I press the down key
+    Then the focused element is "Block user" "link"

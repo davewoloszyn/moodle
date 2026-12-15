@@ -51,6 +51,58 @@ const dropdownFix = () => {
         }, 50);
     };
 
+    // A menu's own items. Items in a nested submenu are hidden until it opens, so cannot take focus.
+    // A menu with no direct items, such as a user menu carousel panel, keeps all of them.
+    const getMenuItems = menu => {
+        const allItems = [...menu.querySelectorAll('[role="menuitem"]')];
+        const ownItems = allItems.filter(item => item.closest('[role="menu"]') === menu);
+        return ownItems.length ? ownItems : allItems;
+    };
+
+    // The menuitem that opens a nested submenu, or null if the menu is not one.
+    const getSubmenuToggle = menu => {
+        const toggle = menu.parentElement?.querySelector(':scope > [data-bs-toggle="dropdown"]');
+        return toggle?.matches('[role="menu"] [role="menuitem"]') ? toggle : null;
+    };
+
+    // The menubar item whose dropdown holds this menu, through any nested submenus, or null.
+    const getMenubarItem = menu => {
+        let topMenu = menu;
+        for (let toggle = getSubmenuToggle(menu); toggle; toggle = getSubmenuToggle(topMenu)) {
+            topMenu = toggle.closest('[role="menu"]');
+        }
+        const item = topMenu.parentElement?.querySelector(':scope > [data-bs-toggle="dropdown"]');
+        return item?.matches('[role="menubar"] [role="menuitem"]') ? item : null;
+    };
+
+    // Close a menubar item's dropdown and its open submenus, then move to the next (step 1) or
+    // previous (step -1) visible menubar item.
+    const moveInMenubar = (menubarItem, step) => {
+        const menubar = menubarItem.closest('[role="menubar"]');
+        const items = [...menubar.querySelectorAll('[role="menuitem"]')].filter(item =>
+            item.closest('[role="menu"], [role="menubar"]') === menubar && item.offsetHeight);
+        const target = items[(items.indexOf(menubarItem) + step + items.length) % items.length];
+
+        menubarItem.parentElement.querySelectorAll('[role="menu"] [data-bs-toggle="dropdown"][aria-expanded="true"]')
+            .forEach(toggle => toggle.click());
+        if (menubarItem.getAttribute('aria-expanded') === 'true') {
+            menubarItem.click();
+        }
+        shiftFocus(target);
+    };
+
+    // Open a nested submenu and focus its first item.
+    const openSubmenu = toggle => {
+        if (toggle.getAttribute('aria-expanded') !== 'true') {
+            toggle.click();
+        }
+        const submenu = toggle.parentElement.querySelector(':scope > [role="menu"]');
+        const items = submenu ? getMenuItems(submenu) : [];
+        if (items.length) {
+            shiftFocus(items[0]);
+        }
+    };
+
     // Event handling for the dropdown menu button.
     const handleMenuButton = e => {
         const trigger = e.key;
@@ -81,7 +133,7 @@ const dropdownFix = () => {
         let foundMenuItem = false;
 
         if (menu) {
-            menuItems = menu.querySelectorAll('[role="menuitem"]');
+            menuItems = getMenuItems(menu);
         }
         if (menuItems && menuItems.length > 0) {
             // Up key opens the menu at the end.
@@ -112,11 +164,7 @@ const dropdownFix = () => {
             if (!menu) {
                 return;
             }
-            const menuItems = menu.querySelectorAll('[role="menuitem"]');
-            if (!menuItems) {
-                return;
-            }
-
+            const menuItems = getMenuItems(menu);
             const trigger = e.key.toLowerCase();
 
             for (let i = 0; i < menuItems.length; i++) {
@@ -130,68 +178,103 @@ const dropdownFix = () => {
         }
     });
 
-    // Keyboard navigation for arrow keys, home and end keys.
-    document.addEventListener('keydown', e => {
+    // Items that can take focus right now. The menu is open when a key is pressed in it, so skip items hidden
+    // by their own state (such as the "Unmute" item of a muted conversation) and disabled controls, as
+    // Bootstrap's own arrow key handling does. Focusing either would do nothing and leave focus stuck.
+    const isNavigable = item => item.getClientRects().length > 0 && !item.matches(':disabled');
+
+    // The item a navigation key moves focus to within a menu, wrapping at the ends, or null.
+    const getNavigationTarget = (key, menuItems, current) => {
+        const index = menuItems.indexOf(current);
+        const targets = {
+            ArrowDown: menuItems[(index + 1) % menuItems.length],
+            ArrowUp: menuItems[(index - 1 + menuItems.length) % menuItems.length],
+            Home: menuItems[0],
+            End: menuItems[menuItems.length - 1],
+        };
+        return targets[key] || null;
+    };
+
+    // Open a nested submenu with Right Arrow, Enter or Space, or close it with Left Arrow (the
+    // other way round in RTL). Returns true if the key was handled.
+    // Elsewhere in a menubar's dropdown, Right and Left move along the menubar (APG menubar).
+    const handleSubmenuKeys = (e, menu) => {
+        const rtl = window.right_to_left();
+        const plainKey = (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) ? null : e.key;
+        const openKey = rtl ? 'ArrowLeft' : 'ArrowRight';
+        const closeKey = rtl ? 'ArrowRight' : 'ArrowLeft';
+
+        const opens = e.key === 'Enter' || e.key === ' ' || plainKey === openKey;
+        if (opens && e.target.matches('[data-bs-toggle="dropdown"]')) {
+            e.preventDefault();
+            if (e.key === openKey) {
+                // Stop the primary navigation treating it as a move to the next menubar item.
+                e.stopPropagation();
+            }
+            openSubmenu(e.target);
+            return true;
+        }
+
+        const toggle = plainKey === closeKey ? getSubmenuToggle(menu) : null;
+        if (toggle) {
+            e.preventDefault();
+            e.stopPropagation();
+            toggle.click();
+            shiftFocus(toggle);
+            return true;
+        }
+
+        // Otherwise, in a menubar's dropdown, Right and Left move to the next or previous menubar item.
+        const menubarItem = (plainKey === openKey || plainKey === closeKey) ? getMenubarItem(menu) : null;
+        if (menubarItem) {
+            e.preventDefault();
+            e.stopPropagation();
+            moveInMenubar(menubarItem, plainKey === openKey ? 1 : -1);
+            return true;
+        }
+        return false;
+    };
+
+    // Menu keyboard navigation, per the ARIA APG menu pattern. Up, Down, Home and End move within
+    // the current menu only, and a nested submenu opens and closes as handleSubmenuKeys() says.
+    // Escape also closes a submenu, which Bootstrap handles.
+    // Registered on window in the capture phase so it runs before Bootstrap's dropdown keydown
+    // handler, which would otherwise open a submenu on Down and move focus without wrapping.
+    window.addEventListener('keydown', e => {
+        const isSubmenuToggle = e.target.matches('[role="menu"] [role="menuitem"][data-bs-toggle="dropdown"]');
 
         // We only want to set focus when users access the dropdown via keyboard as per
         // guidelines defined in w3 aria practices 1.1 menu-button.
-        if (e.target.matches('[data-bs-toggle="dropdown"]')) {
+        if (e.target.matches('[data-bs-toggle="dropdown"]') && !isSubmenuToggle) {
             handleMenuButton(e);
         }
 
-        if (e.target.matches('[role="menu"] [role="menuitem"]')) {
-            const trigger = e.key;
-            let next = false;
-            const menu = e.target.closest('[role="menu"]');
-
-            if (!menu) {
-                return;
-            }
-            const menuItems = menu.querySelectorAll('[role="menuitem"]');
-            if (!menuItems) {
-                return;
-            }
-            // Down key.
-            if (trigger == 'ArrowDown') {
-                for (let i = 0; i < menuItems.length - 1; i++) {
-                    if (menuItems[i] == e.target) {
-                        next = menuItems[i + 1];
-                        break;
-                    }
-                }
-                if (!next) {
-                    // Wrap to first item.
-                    next = menuItems[0];
-                }
-            } else if (trigger == 'ArrowUp') {
-                // Up key.
-                for (let i = 1; i < menuItems.length; i++) {
-                    if (menuItems[i] == e.target) {
-                        next = menuItems[i - 1];
-                        break;
-                    }
-                }
-                if (!next) {
-                    // Wrap to last item.
-                    next = menuItems[menuItems.length - 1];
-                }
-            } else if (trigger == 'Home') {
-                // Home key.
-                next = menuItems[0];
-
-            } else if (trigger == 'End') {
-                // End key.
-                next = menuItems[menuItems.length - 1];
-            }
-
-            // Variable next is set if we do want to act on the keypress.
-            if (next) {
-                e.preventDefault();
-                shiftFocus(next);
-            }
+        // Bootstrap dropdown menus are ours. Other widgets use role="menu" too (TinyMCE, tool_lp's menubar) and
+        // handle their own arrow and submenu keys, and action menu subpanels (core/local/action_menu/subpanel)
+        // handle all of theirs. Home and End are handled nowhere else, so they keep working in every other menu.
+        const handlesKey = e.target.closest('.dropdown-menu') || ['Home', 'End'].includes(e.key);
+        if (!e.target.matches('[role="menu"] [role="menuitem"]') || e.target.closest('.dropdown-subpanel') || !handlesKey) {
             return;
         }
-    });
+
+        const menu = e.target.closest('[role="menu"]');
+        if (handleSubmenuKeys(e, menu)) {
+            return;
+        }
+
+        const next = getNavigationTarget(e.key, getMenuItems(menu).filter(isNavigable), e.target);
+        if (next) {
+            e.preventDefault();
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.stopPropagation();
+            }
+            // Close a submenu left open, for example by the mouse, as focus moves past its toggle.
+            getMenuItems(menu)
+                .filter(item => item !== next && item.matches('[data-bs-toggle="dropdown"][aria-expanded="true"]'))
+                .forEach(toggle => toggle.click());
+            shiftFocus(next);
+        }
+    }, true);
 
     // Trap focus if the dropdown is a dialog.
     document.addEventListener('shown.bs.dropdown', e => {
