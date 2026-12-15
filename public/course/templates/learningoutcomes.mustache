@@ -28,14 +28,12 @@
 
     Context variables required for this template:
     * courseid Number - the course the learning outcomes belong to.
-    * intro String - the text shown under the page heading, absent when there is nothing to introduce.
+    * intro String - the text shown under the page heading, explaining what the page is for.
     * actionbar String - the rendered add, import and export controls, for a teacher who may manage
       learning outcomes.
     * hasoutcomes Boolean - whether the course has any learning outcomes.
-    * canmanage Boolean - whether the viewer may manage the course's learning outcomes.
-    * nooutcomesnotification String - the rendered notice shown to a student when the course has no
-      learning outcomes.
-    * nooutcomeshelp String - the empty state help, with its line breaks already marked up.
+    * nooutcomesimage String - the URL of the image shown when the course has no learning outcomes.
+    * nooutcomesinfo String - the text shown under the empty state title, worded for the viewer.
     * manageoutcomesbutton Object - context for core/single_button.
     * outcomes Array - the learning outcomes and the activities mapped to them.
 
@@ -45,9 +43,8 @@
         "intro": "Manage the learning outcomes for this course.",
         "actionbar": "<div class=\"learningoutcomes-action-bar\"></div>",
         "hasoutcomes": true,
-        "canmanage": true,
-        "nooutcomesnotification": "",
-        "nooutcomeshelp": "Add learning outcomes to describe what students should be able to do.<br />You can then link them to the activities that support them.",
+        "nooutcomesimage": "https://example.com/theme/image.php/boost/core/1/courses",
+        "nooutcomesinfo": "Start by adding what students should be able to do by the end of the course.",
         "manageoutcomesbutton": {
             "id": "single_button66a0c8a6e4f9f7",
             "method": "get",
@@ -93,25 +90,17 @@
     }
 }}
 <div class="course-content" data-for="course_sectionlist">
-    {{#intro}}
-        <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
-            <div>{{.}}</div>
-        </div>
-    {{/intro}}
+    <div class="learningoutcomes-intro">{{intro}}</div>
     {{{actionbar}}}
     {{#manageoutcomesbutton}}
         <div class="singlebutton">{{>core/single_button}}</div>
     {{/manageoutcomesbutton}}
     {{^hasoutcomes}}
-        {{#canmanage}}
-            <div class="learningoutcomes-empty text-center my-5">
-                <p class="fw-bold mb-1">{{#str}} nolearningoutcomesincourse_title, core_course {{/str}}</p>
-                <p class="text-muted mb-0">{{{nooutcomeshelp}}}</p>
-            </div>
-        {{/canmanage}}
-        {{^canmanage}}
-            {{{nooutcomesnotification}}}
-        {{/canmanage}}
+        <div class="learningoutcomes-empty">
+            <img class="learningoutcomes-empty-image" src="{{nooutcomesimage}}" alt="">
+            <p class="learningoutcomes-empty-title">{{#str}} nolearningoutcomesincourse_title, core_course {{/str}}</p>
+            <p class="learningoutcomes-empty-info">{{nooutcomesinfo}}</p>
+        </div>
     {{/hasoutcomes}}
     {{#hasoutcomes}}
         <div class="d-flex justify-content-end mb-1">

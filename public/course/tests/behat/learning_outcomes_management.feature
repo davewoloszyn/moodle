@@ -58,17 +58,19 @@ Feature: Manage course learning outcomes from the learning outcomes page
   Scenario: A student is told a course has no learning outcomes rather than asked to add some
     Given I am on the "Course 1" "Course" page logged in as "student1"
     When I navigate to "Learning outcomes" in current page administration
-    Then I should see "No learning outcomes are associated with this course"
-    # The empty state invites the reader to add learning outcomes, so a student never sees it.
-    And I should not see "This course has no learning outcomes yet"
-    And I should not see "Add learning outcomes to describe what students should be able to do"
-    # Nor the introduction, which describes a list of learning outcomes the course does not have.
-    And I should not see "The following learning outcomes describe what you will learn"
+    # The introduction explains what the page is for, even before the course has any learning outcomes.
+    Then I should see "Learning outcomes describe what you'll be able to do by the end of this course."
+    And I should see "This course has no learning outcomes yet"
+    And I should see "Once your teacher adds them, they'll appear here."
+    And I should not see "Start by adding what students should be able to do by the end of the course."
 
   Scenario: Teacher adds a course learning outcome without a scale
     Given I am on the "Course 1" "Course" page logged in as "teacher1"
     And I navigate to "Learning outcomes" in current page administration
+    And I should see "Manage the learning outcomes for this course."
     And I should see "This course has no learning outcomes yet"
+    And I should see "Start by adding what students should be able to do by the end of the course."
+    And I should not see "Once your teacher adds them, they'll appear here."
     When I click on "Add" "button"
     And I click on "Course learning outcome" "button"
     And I set the following fields to these values:

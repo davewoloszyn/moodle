@@ -135,4 +135,4 @@ Feature: Course learning outcomes page visibility
     And "Manage learning outcomes" "text" should exist in the ".breadcrumb" "css_element"
     And "Learning outcomes" "link" should exist in the ".breadcrumb" "css_element"
     And I click on "Learning outcomes" "link" in the ".breadcrumb" "css_element"
-    And I should see "The following learning outcomes describe what you will learn"
+    And I should see "Manage the learning outcomes for this course."

@@ -73,25 +73,17 @@ if (empty($CFG->enableoutcomes)) {
 
     $templatedata = [
         'courseid' => $course->id,
-        // The introduction describes a list of learning outcomes, so it is only shown to a student once
-        // the course has some.
         'intro' => $canmanage
             ? get_string('learningoutcomesintromanage', 'core_course')
-            : ($hasoutcomes ? get_string('learningoutcomesintro', 'core_course') : null),
+            : get_string('learningoutcomesintro', 'core_course'),
         'actionbar' => $canmanage
             ? $OUTPUT->render(new \core_course\output\learningoutcomes\action_bar($course->id))
             : null,
         'hasoutcomes' => $hasoutcomes,
-        // The empty state invites the reader to add learning outcomes, so a student is simply told that
-        // the course has none instead.
-        'canmanage' => $canmanage,
-        'nooutcomesnotification' => $canmanage ? null : $OUTPUT->notification(
-            get_string('nolearningoutcomesincourse', 'core_course'),
-            \core\output\notification::NOTIFY_INFO,
-        ),
-        // The design breaks the empty-state help after the first sentence. Keeping the break in the
-        // language string allows translators to adjust it along with the sentence order.
-        'nooutcomeshelp' => $canmanage ? nl2br(get_string('nolearningoutcomesincourse_info', 'core_course')) : null,
+        'nooutcomesimage' => $hasoutcomes ? null : $OUTPUT->image_url('courses')->out(false),
+        'nooutcomesinfo' => $canmanage
+            ? get_string('nolearningoutcomesincourse_info', 'core_course')
+            : get_string('nolearningoutcomesincourse_infostudent', 'core_course'),
         'outcomes' => [],
         'manageoutcomesbutton' => $manageoutcomesbutton ? $manageoutcomesbutton->export_for_template($OUTPUT) : null,
     ];

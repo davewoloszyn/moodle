@@ -169,7 +169,7 @@ $string['learningoutcomescalesrefreshed'] = 'The list of scales has been updated
 $string['learningoutcomescaleunavailable'] = 'This scale is not available in this course.';
 $string['learningoutcomeshortname'] = 'Short name';
 $string['learningoutcomeshortnametaken'] = 'This short name is already used by another learning outcome.';
-$string['learningoutcomesintro'] = 'The following learning outcomes describe what you will learn and be able to demonstrate by the end of this course. The activities listed under each outcome show how you will develop and demonstrate your learning.';
+$string['learningoutcomesintro'] = 'Learning outcomes describe what you\'ll be able to do by the end of this course. The activities listed under each outcome show how you will develop and demonstrate your learning.';
 $string['learningoutcomesintromanage'] = 'Manage the learning outcomes for this course. Add course outcomes or site-wide outcomes, link the activities that assess each one, and choose a scale where you want to rate students.';
 $string['learningoutcomesselectedcount'] = '{$a} selected';
 $string['learningoutcometitle'] = 'Title';
@@ -198,9 +198,8 @@ $string['nocoursestudents'] = 'No students';
 $string['noaccesssincestartinfomessage'] = 'Hi {$a->userfirstname},
 <p>A number of students in {$a->coursename} have never accessed the course.</p>';
 $string['nolearningoutcomeactivities'] = 'No activities are associated with this learning outcome in this course.';
-$string['nolearningoutcomesincourse'] = 'No learning outcomes are associated with this course.';
-$string['nolearningoutcomesincourse_info'] = 'Add learning outcomes to describe what students should be able to do by the end of the course.
-You can then link them to the activities that support them.';
+$string['nolearningoutcomesincourse_info'] = 'Start by adding what students should be able to do by the end of the course.';
+$string['nolearningoutcomesincourse_infostudent'] = 'Once your teacher adds them, they\'ll appear here.';
 $string['nolearningoutcomesincourse_title'] = 'This course has no learning outcomes yet';
 $string['norecentaccessesinfomessage'] = 'Hi {$a->userfirstname},
 <p>A number of students in {$a->coursename} have not accessed the course recently.</p>';
@@ -298,3 +297,4 @@ $string['daystakingcourse'] = 'Days taking course';
 
 // Deprecated since Moodle 6.0.
 $string['completion_manual:aria:markdone'] = 'Mark {$a} as done';
+$string['nolearningoutcomesincourse'] = 'No learning outcomes are associated with this course.';

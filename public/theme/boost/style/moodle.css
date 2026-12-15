@@ -38039,6 +38039,27 @@ body.editing#page-course-learningoutcomes .activity-item:hover:not(:has(.activit
   align-self: center;
 }
 
+.learningoutcomes-intro {
+  margin-block-end: var(--mds-spacing-md);
+}
+
+.learningoutcomes-empty {
+  margin-block: var(--mds-spacing-xxl);
+  text-align: center;
+}
+.learningoutcomes-empty .learningoutcomes-empty-image {
+  height: var(--mds-scale-1600);
+  margin-block-end: var(--mds-spacing-md);
+}
+.learningoutcomes-empty .learningoutcomes-empty-title {
+  margin-block-end: var(--mds-spacing-xxs);
+}
+.learningoutcomes-empty .learningoutcomes-empty-info {
+  font-size: var(--mds-font-size-paragraph-small);
+  line-height: var(--mds-line-height-paragraph-small);
+  margin-block-end: var(--mds-spacing-none);
+}
+
 .learningoutcomes-add-trigger.mds-dropdown-trigger--open.mds-btn.btn {
   background-color: var(--mds-bg-interactive-primary-active);
 }
