@@ -1,5 +1,5 @@
 import { ComponentPropsWithoutRef } from 'react';
-import { PageLabelFormatter } from './pagination.helpers';
+import { PageLabelFormatter } from './pagination.helpers.js';
 /** Props for Pagination. */
 export interface PaginationProps extends ComponentPropsWithoutRef<'nav'> {
     /** Total number of pages */

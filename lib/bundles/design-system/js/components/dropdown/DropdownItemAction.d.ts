@@ -1,5 +1,5 @@
 import { AnchorHTMLAttributes, ButtonHTMLAttributes } from 'react';
-import { IconElement } from './dropdownItemUtils';
+import { IconElement } from './dropdownItemUtils.js';
 type DropdownItemActionVariant = 'default' | 'danger';
 interface DropdownItemActionCommonProps {
     /** Visible label text. Must be a caller-supplied translated string. */

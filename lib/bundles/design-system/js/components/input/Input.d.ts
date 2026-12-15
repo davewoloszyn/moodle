@@ -1,4 +1,4 @@
-import { BaseInputProps } from './BaseInput';
+import { BaseInputProps } from './BaseInput.js';
 /** Text-like `type` values supported by Input. Passwords use PasswordInput instead. */
 export type InputType = 'email' | 'number' | 'tel' | 'text' | 'url';
 /** Props for Input. */

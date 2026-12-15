@@ -1,4 +1,4 @@
-import { AvatarProps } from '../avatar';
+import { AvatarProps } from '../avatar/index.js';
 /**
  * Shared, presentational-only layout for Tag's identity content: the optional
  * avatar plus up to three stacked text lines.

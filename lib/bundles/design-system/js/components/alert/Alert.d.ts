@@ -1,5 +1,5 @@
 import { HTMLAttributes, ReactNode } from 'react';
-import { ButtonProps } from '../button';
+import { ButtonProps } from '../button/index.js';
 /** Semantic type of an Alert: `info`, `success`, `warning` or `danger`. */
 export type AlertType = 'info' | 'success' | 'warning' | 'danger';
 /** Props for Alert. */

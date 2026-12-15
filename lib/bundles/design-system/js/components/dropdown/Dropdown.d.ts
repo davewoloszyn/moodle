@@ -1,6 +1,6 @@
 import { Placement } from '@floating-ui/react';
 import { HTMLAttributes, ReactElement, ReactNode, RefAttributes } from 'react';
-import { DropdownTriggerProps } from './DropdownTrigger';
+import { DropdownTriggerProps } from './DropdownTrigger.js';
 type IconElement = ReactElement<'i' | 'svg'>;
 type CustomTriggerProps = React.HTMLProps<HTMLElement> & RefAttributes<HTMLElement>;
 type CustomTriggerElement = ReactElement<CustomTriggerProps>;

@@ -1,7 +1,7 @@
 import { Placement } from '@floating-ui/react';
 import { InputHTMLAttributes } from 'react';
-import { TagContentAvatar } from '../_internal/TagContent';
-import { SearchInputProps } from '../input/SearchInput';
+import { TagContentAvatar } from '../_internal/TagContent.js';
+import { SearchInputProps } from '../input/SearchInput.js';
 /** A single selectable row. Shapes both the listbox row and the tag it becomes. */
 export interface ComboboxOption {
     /** Stable identifier submitted with the form and used as the value. */

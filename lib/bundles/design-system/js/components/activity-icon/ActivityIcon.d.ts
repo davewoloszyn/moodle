@@ -1,5 +1,5 @@
 import { HTMLAttributes } from 'react';
-import { ActivityIconCategory, ActivityIconName } from './activityIconRegistry';
+import { ActivityIconCategory, ActivityIconName } from './activityIconRegistry.js';
 export type { ActivityIconCategory };
 /** Container style around an ActivityIcon: `none`, `default` or `large`. */
 export type ActivityIconContainer = 'none' | 'default' | 'large';

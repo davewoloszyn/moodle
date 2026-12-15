@@ -190,6 +190,7 @@
   --mds-breakpoints-lg: 62rem;
   --mds-breakpoints-md: 48rem;
   --mds-breakpoints-sm: 36rem;
+  --mds-scrim-background: rgba(0, 0, 0, 0.42);
   --mds-line-height-paragraph-lead: var(--mds-typography-line-height-paragraph-lg); /** Extended line height for large body text. */
   --mds-line-height-paragraph-default: var(--mds-typography-line-height-paragraph-base); /** Comfortable line height for paragraphs. */
   --mds-line-height-paragraph-small: var(--mds-typography-line-height-paragraph-sm); /** Compact line height for small text. */
@@ -359,6 +360,7 @@
   --mds-avatars-md: var(--mds-scale-1000);
   --mds-avatars-sm: var(--mds-scale-800);
   --mds-avatars-xs: var(--mds-scale-600);
+  --mds-scrim-blur: var(--mds-scale-300);
   --mds-margin-bottom-paragraph: var(--mds-spacing-md); /** Default margin below a paragraph. */
   --mds-margin-bottom-heading: var(--mds-spacing-xs); /** Default margin below a Headings. */
   --mds-margin-bottom-display: var(--mds-spacing-none); /** Default margin below a Displays. */
@@ -370,7 +372,24 @@
   --mds-border-interactive-danger-default: var(--mds-bg-interactive-danger-default);
   --mds-bg-interactive-secondary-active: var(--mds-bg-interactive-secondary-default);
   --mds-bg-feedback-danger-default: var(--mds-bg-interactive-danger-default);
+  --mds-grid-gutter: var(--mds-spacing-md);
   --mds-focus-default: var(--mds-border-interactive-primary-default);
+}
+/* Scrim behind layered surfaces (see Scrim.tsx).
+   Design decision: black at 42% opacity, which gives the modal
+   edge 3:1 against a white page, plus a blur of 8 px. Both values come from
+   the scrim tokens. */
+.mds-scrim {
+  background-color: var(--mds-scrim-background);
+  backdrop-filter: blur(var(--mds-scrim-blur));
+}
+
+/* A full-screen blur is costly to paint and reads as transparency, so drop it
+   for people who ask for less. The dim stays, so the modal edge keeps its contrast. */
+@media (prefers-reduced-transparency: reduce) {
+  .mds-scrim {
+    backdrop-filter: none;
+  }
 }
 .mds-btn.btn.mds-btn--icon-only.mds-btn--size-sm.mds-field-info-button {
   padding: 0;
@@ -2118,6 +2137,15 @@
   -webkit-mask-size: 100%;
 }
 
+/* Forced colors replaces author colours, so the mask's background-color (set from
+   `currentColor`) is overridden and the icon paints as Canvas on Canvas. Pinning
+   the colour to a system colour keeps the X visible. */
+@media (forced-colors: active) {
+  .mds-close-button.btn-close::before {
+    background-color: ButtonText;
+  }
+}
+
 .mds-close-button.btn-close:hover {
   color: var(--mds-text-emphasis);
 }
@@ -2444,6 +2472,10 @@
   border: var(--mds-stroke-weight-sm) solid var(--mds-border-default);
   border-radius: var(--mds-border-radius-md);
   overflow: clip;
+  /* The menu is portaled, so inside a Modal (overlay z-index 1055) it would
+     paint behind it and could not be clicked. No z-index tokens exist, so this
+     sits just above the Modal layer and below Tooltip (1080). */
+  z-index: 1060;
 }
 
 /* ------------------------------------------------------------------ */
@@ -3008,8 +3040,9 @@
   padding-inline: var(--mds-spacing-sm);
 
   background-color: transparent;
-  border: var(--mds-stroke-weight-sm) solid var(--mds-border-default);
-  border-radius: var(--mds-border-radius-sm);
+  border: var(--mds-stroke-weight-sm) solid
+    var(--mds-border-interactive-secondary-default);
+  border-radius: var(--mds-border-radius-md);
   transition: background-color 150ms ease;
 }
 
@@ -3094,7 +3127,7 @@
 
 .mds-input[class] .mds-input-field-wrapper:has(.mds-input-field:focus) {
   background-color: var(--mds-bg-surface-default);
-  border-color: var(--mds-border-default);
+  border-color: var(--mds-border-interactive-secondary-default);
 }
 
 .mds-input[class] .mds-input-field-wrapper:has(.mds-input-field:focus-visible) {
@@ -3139,7 +3172,7 @@
 }
 
 .mds-input[class] .mds-input-field-wrapper:has(.mds-input-field--readonly) {
-  border-color: var(--mds-border-default);
+  border-color: var(--mds-border-interactive-secondary-disabled);
 }
 
 .mds-input[class] .mds-input-field[class]:disabled {
@@ -3431,6 +3464,209 @@
 
 .mds-link[class] .mds-link__label {
   text-align: start;
+}
+
+.mds-modal__overlay {
+  display: flex;
+  /* `safe` falls back to start alignment when the modal is taller than the
+     overlay, so the top (and Close button) is never cut off on short screens. */
+  align-items: safe center;
+  justify-content: center;
+  /* 16 px margin on each side on small screens, per ZeroHeight. */
+  padding: var(--mds-spacing-md);
+  /* The dim and blur come from the shared Scrim (_internal/scrim.css). */
+  /* No z-index tokens exist. Sits in Bootstrap's modal layer (1055), below
+     Tooltip (1080) so tooltips inside the modal stay visible. */
+  z-index: 1055;
+}
+
+.mds-modal {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* sm: fills the screen or container width, at least 300 px. */
+  inline-size: 100%;
+  min-inline-size: 300px; /* Figma and ZeroHeight define the sm minimum as fixed 300 px. */
+  /* sm: leaves a strip of the page visible. 64 px is fixed in ZeroHeight. */
+  max-block-size: calc(100dvh - 64px);
+  overflow: hidden;
+  border-radius: var(--mds-border-radius-xl);
+  background-color: var(--mds-bg-surface-default);
+  color: var(--mds-text-default);
+  font-family: var(--mds-font-family-base);
+  letter-spacing: var(--mds-letter-spacing-default);
+}
+
+/* The scrim gives the modal its edge, but forced-colors replaces author colours,
+   so the modal and the page behind both become Canvas and the edge vanishes.
+   A border drawn only in forced-colors keeps the normal design unchanged
+   (WCAG 1.4.11: the modal's edge must stay visible). */
+@media (forced-colors: active) {
+  .mds-modal {
+    border: var(--mds-stroke-weight-sm) solid CanvasText;
+  }
+}
+
+/* A focused dialog surface shows no ring: focus moves to a control inside it. */
+.mds-modal:focus {
+  outline: none;
+}
+
+.mds-modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mds-spacing-xs);
+  flex: 0 0 auto;
+  padding-block: var(--mds-spacing-lg) var(--mds-spacing-xs);
+  padding-inline: var(--mds-spacing-md);
+}
+
+.mds-modal__title.mds-modal__title {
+  margin: 0;
+  /* A long title wraps; it never truncates. */
+  overflow-wrap: anywhere;
+  font-size: var(--mds-font-size-headings-6);
+  font-weight: var(--mds-font-weight-medium);
+  line-height: var(--mds-line-height-headings-6);
+  color: var(--mds-text-default);
+}
+
+/* sm uses the small Close button. CloseButton sizes by prop, and the modal's
+   size follows the viewport, so the sm dimensions are applied here in CSS. */
+.mds-modal__close.mds-close-button.btn-close.mds-close-button--md {
+  flex: 0 0 auto;
+  inline-size: var(--mds-icons-sm);
+  block-size: var(--mds-icons-sm);
+}
+
+.mds-modal__close.mds-close-button.btn-close.mds-close-button--md::before {
+  inline-size: var(--mds-icons-xxs);
+  block-size: var(--mds-icons-xxs);
+}
+
+/* ZeroHeight: the Close button's target is at least 24 x 24 px. Figma draws the
+   icon at 16 px (sm) or 20 px (md), so an invisible pseudo-element extends the
+   hit area without moving or resizing the icon. Insets of 50% minus half the
+   target size centre it on every side, in LTR and RTL alike. Auto margins don't
+   work here: a box larger than its container only overflows towards the end. */
+.mds-modal__close.mds-close-button.btn-close {
+  position: relative;
+}
+
+.mds-modal__close.mds-close-button.btn-close::after {
+  content: '';
+  position: absolute;
+  /* ZeroHeight defines the minimum target as a fixed 24 x 24 px (half is 12 px). */
+  inset: calc(50% - 12px);
+}
+
+.mds-modal__body {
+  flex: 1 1 auto;
+  /* Lets the body shrink and scroll while header and footer stay in view. */
+  min-block-size: 0;
+  overflow-y: auto;
+  padding-block: var(--mds-spacing-xs);
+  padding-inline: var(--mds-spacing-md);
+}
+
+/* Inset: .mds-modal clips with overflow: hidden, so an outside ring would be cut off. */
+.mds-modal__body:focus-visible {
+  outline: var(--mds-stroke-weight-md) solid var(--mds-focus-default);
+  outline-offset: calc(-1 * var(--mds-stroke-weight-md));
+  box-shadow: none;
+}
+
+.mds-modal__footer {
+  /* sm: footer content sits above the actions. */
+  display: flex;
+  flex-direction: column;
+  gap: var(--mds-spacing-md);
+  flex: 0 0 auto;
+  padding: var(--mds-spacing-md);
+  border-block-start: var(--mds-stroke-weight-sm) solid
+    var(--mds-border-default);
+}
+
+.mds-modal__footer-content {
+  padding-block: var(--mds-spacing-xxs);
+}
+
+.mds-modal__supporting-text {
+  margin: 0;
+  font-size: var(--mds-font-size-paragraph-small);
+  line-height: var(--mds-line-height-paragraph-small);
+  color: var(--mds-text-subtle);
+}
+
+.mds-modal__actions {
+  display: flex;
+  /* Side by side at every size, in DOM order (secondary then primary), so the
+     tab order and the visual order agree (WCAG 2.4.3, 1.3.2). The row wraps
+     only when the labels don't fit: the buttons then stack in the same order,
+     and a single label too long for the row wraps onto two lines. Do not use
+     row-reverse or column-reverse: they flip only the visual order. */
+  flex-flow: row wrap;
+  align-items: center;
+  /* Same alignment and gap at every size. A wrapped primary action sits below
+     Cancel, at the end edge. */
+  justify-content: flex-end;
+  gap: var(--mds-spacing-xs);
+}
+
+/* Buttons hug their labels (design decision). They can shrink, so a single
+   label too long for the row wraps instead of overflowing. A full-width Button
+   is a separate Button ticket. */
+.mds-modal__actions > .mds-btn {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+/* Breakpoints mirror Bootstrap's sm (576 px) and lg (992 px). CSS custom
+   properties can't be used in media queries, so the values are literal. */
+@media (min-width: 576px) {
+  /* md: up to 500 px wide, and the height fits the content up to 560 px, or the
+     viewport height minus the 64 px margin on a short screen. */
+  .mds-modal {
+    inline-size: auto;
+    max-inline-size: 500px; /* Figma and ZeroHeight define the md maximum as fixed 500 px. */
+    /* Figma defines the md/lg overall maximum as fixed 560 px. */
+    max-block-size: min(560px, calc(100dvh - 64px));
+  }
+
+  .mds-modal__title.mds-modal__title {
+    font-size: var(--mds-font-size-headings-5);
+    line-height: var(--mds-line-height-headings-5);
+  }
+
+  .mds-modal__close.mds-close-button.btn-close.mds-close-button--md {
+    inline-size: var(--mds-icons-md);
+    block-size: var(--mds-icons-md);
+  }
+
+  .mds-modal__close.mds-close-button.btn-close.mds-close-button--md::before {
+    inline-size: var(--mds-icons-xs);
+    block-size: var(--mds-icons-xs);
+  }
+
+  .mds-modal__footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .mds-modal__footer-content {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+}
+
+@media (min-width: 992px) {
+  /* lg: from 500 to 800 px wide. */
+  .mds-modal {
+    min-inline-size: 500px; /* ZeroHeight defines the lg range as a fixed 500 to 800 px. */
+    max-inline-size: 800px; /* Figma and ZeroHeight define the lg maximum as fixed 800 px. */
+  }
 }
 
 /* Nav pill — compact navigation destination indicator */
@@ -4149,8 +4385,9 @@
   /* Drop Bootstrap's background-image chevron — MDS renders Figma's chevron
      as a masked element so its colour follows the text-subtle token. */
   background-image: none;
-  border: var(--mds-stroke-weight-sm) solid var(--mds-border-default);
-  border-radius: var(--mds-border-radius-sm);
+  border: var(--mds-stroke-weight-sm) solid
+    var(--mds-border-interactive-secondary-default);
+  border-radius: var(--mds-border-radius-md);
   cursor: pointer;
 
   transition: background-color 150ms ease;
@@ -4159,7 +4396,7 @@
 /* Hover */
 .mds-select[class] .mds-select-field[class]:hover:not(:disabled):not(:focus) {
   background-color: var(--mds-bg-surface-default);
-  border-color: var(--mds-border-default);
+  border-color: var(--mds-border-interactive-secondary-default);
 }
 
 /* Active (mouse-down) — primary accent border. Invalid fields keep danger. */
@@ -4171,7 +4408,7 @@
 /* Focus — reset Bootstrap's :focus box-shadow and border colour. */
 .mds-select[class] .mds-select-field[class]:focus {
   background-color: var(--mds-bg-surface-default);
-  border-color: var(--mds-border-default);
+  border-color: var(--mds-border-interactive-secondary-default);
   box-shadow: none;
   outline: none;
 }
@@ -4265,7 +4502,7 @@
 
 .mds-select[class] .mds-select-field[class]:disabled {
   background-color: var(--mds-bg-surface-strong);
-  border-color: var(--mds-border-interactive-secondary-default);
+  border-color: var(--mds-border-interactive-secondary-disabled);
   color: var(--mds-text-muted);
   cursor: not-allowed;
 }
@@ -4354,6 +4591,234 @@
     + .mds-select-icons
     .mds-select-chevron {
     background-color: GrayText;
+  }
+}
+/* Root: glyph plus optional label. Small puts the label beside the ring,
+   large puts it beneath, so there is no separate label-position setting.
+   It may shrink to its container so a long (often translated) label wraps
+   instead of overflowing. */
+.mds-spinner {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  max-inline-size: 100%;
+  vertical-align: middle;
+}
+
+.mds-spinner--sm {
+  flex-direction: row;
+  gap: var(--mds-spacing-xs);
+}
+
+.mds-spinner--lg {
+  flex-direction: column;
+  gap: var(--mds-spacing-md);
+}
+
+/* Glyph: the ring. Figma sets it to a fixed size per variant (not bound to a
+   variable), and the stroke uses the stroke-weight tokens Figma binds. */
+.mds-spinner-glyph {
+  display: block;
+  flex: none;
+  overflow: visible;
+  /* Start both arcs at 12 o'clock. The spin uses the separate `rotate`
+     property so it composes with this transform instead of replacing it. */
+  transform: rotate(-90deg);
+  /* Motion values come from the design team's loader reference (v13, played
+     at 1.25x). Figma shows the static ring only and no motion tokens exist. */
+  animation: mds-spinner-spin 2.5s linear infinite;
+}
+
+.mds-spinner--sm .mds-spinner-glyph {
+  inline-size: 20px; /* Figma defines the Small glyph frame as fixed 20x20. */
+  block-size: 20px; /* Figma defines the Small glyph frame as fixed 20x20. */
+  stroke-width: var(--mds-stroke-weight-md);
+}
+
+.mds-spinner--lg .mds-spinner-glyph {
+  inline-size: 64px; /* Figma defines the Large glyph frame as fixed 64x64. */
+  block-size: 64px; /* Figma defines the Large glyph frame as fixed 64x64. */
+  stroke-width: var(--mds-stroke-weight-xl);
+}
+
+/* Track and indicator: both circles run a dash animation over a 360-unit
+   path (pathLength), so the arc grows and shrinks while the track keeps a gap
+   either side of it. A dashoffset of one full length starts both at the top. */
+.mds-spinner-track,
+.mds-spinner-indicator {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dashoffset: 360;
+  animation: mds-spinner-indicator 10s ease-in-out infinite;
+}
+
+.mds-spinner-track {
+  animation-name: mds-spinner-track;
+}
+
+.mds-spinner--primary .mds-spinner-track {
+  stroke: var(--mds-spinner-primary-track);
+}
+
+.mds-spinner--primary .mds-spinner-indicator {
+  stroke: var(--mds-spinner-primary-indicator);
+}
+
+.mds-spinner--inverse .mds-spinner-track {
+  stroke: var(--mds-spinner-inverse-track);
+}
+
+.mds-spinner--inverse .mds-spinner-indicator {
+  stroke: var(--mds-spinner-inverse-indicator);
+}
+
+/* Label: Figma's "Paragraph/Base text" style. Labels wrap so long
+   translations reflow on narrow viewports (WCAG 1.4.10). */
+.mds-spinner-label {
+  min-inline-size: 0;
+  font-family: var(--mds-font-family-base);
+  font-size: var(--mds-font-size-paragraph-default);
+  font-weight: var(--mds-font-weight-regular);
+  line-height: var(--mds-line-height-paragraph-default);
+  letter-spacing: var(--mds-letter-spacing-default);
+  overflow-wrap: anywhere;
+}
+
+/* Large stacks the label under the ring, so wrapped lines centre beneath it.
+   max-inline-size stops the column's centred item outgrowing the root. */
+.mds-spinner--lg .mds-spinner-label {
+  max-inline-size: 100%;
+  text-align: center;
+}
+
+.mds-spinner--primary .mds-spinner-label {
+  color: var(--mds-text-default);
+}
+
+.mds-spinner--inverse .mds-spinner-label {
+  color: var(--mds-text-inverse);
+}
+
+/* The ring turns clockwise in both writing directions, like a clock, so no
+   [dir='rtl'] override is needed. */
+@keyframes mds-spinner-spin {
+  0% {
+    rotate: 0deg;
+  }
+  100% {
+    rotate: 360deg;
+  }
+}
+
+/* Three-dash patterns let the visible arc wrap past 12 o'clock smoothly. The
+   50.001% and 87.501% steps re-base the pattern without a visible jump. */
+@keyframes mds-spinner-indicator {
+  0% {
+    stroke-dasharray: 0 0 0 360 0 360;
+  }
+  12.5% {
+    stroke-dasharray: 0 0 270 90 270 90;
+  }
+  25% {
+    stroke-dasharray: 0 270 0 360 0 360;
+  }
+  37.5% {
+    stroke-dasharray: 0 270 270 90 270 90;
+  }
+  50% {
+    stroke-dasharray: 0 540 0 360 0 360;
+  }
+  50.001% {
+    stroke-dasharray: 0 180 0 360 0 360;
+  }
+  62.5% {
+    stroke-dasharray: 0 180 270 90 270 90;
+  }
+  75% {
+    stroke-dasharray: 0 450 0 360 0 360;
+  }
+  87.5% {
+    stroke-dasharray: 0 450 270 90 270 90;
+  }
+  87.501% {
+    stroke-dasharray: 0 90 270 90 270 90;
+  }
+  100% {
+    stroke-dasharray: 0 360 1 360 0 360;
+  }
+}
+
+@keyframes mds-spinner-track {
+  0% {
+    stroke-dasharray: 0 20 320 40 320 40;
+  }
+  12.5% {
+    stroke-dasharray: 0 290 50 310 50 310;
+  }
+  25% {
+    stroke-dasharray: 0 290 320 40 320 40;
+  }
+  37.5% {
+    stroke-dasharray: 0 560 50 310 50 310;
+  }
+  37.501% {
+    stroke-dasharray: 0 200 50 310 50 310;
+  }
+  50% {
+    stroke-dasharray: 0 200 320 40 320 40;
+  }
+  62.5% {
+    stroke-dasharray: 0 470 50 310 50 310;
+  }
+  62.501% {
+    stroke-dasharray: 0 110 50 310 50 310;
+  }
+  75% {
+    stroke-dasharray: 0 110 320 40 320 40;
+  }
+  87.5% {
+    stroke-dasharray: 0 380 50 310 50 310;
+  }
+  100% {
+    stroke-dasharray: 0 380 320 40 320 40;
+  }
+}
+
+/* Reduced motion (ZeroHeight > Behaviour): the ring keeps turning, more
+   slowly, instead of stopping, so it still reads as activity. The arc stops
+   growing and shrinking and holds a fixed quarter length. */
+@media (prefers-reduced-motion: reduce) {
+  .mds-spinner-glyph {
+    /* Half speed, like Bootstrap's reduced-motion spinner. No motion tokens
+       exist, so the value lives here. */
+    animation-duration: 5s;
+  }
+
+  .mds-spinner-track,
+  .mds-spinner-indicator {
+    animation: none;
+  }
+
+  .mds-spinner-indicator {
+    stroke-dasharray: 90 270;
+  }
+
+  .mds-spinner-track {
+    stroke-dasharray: 0 110 230 20;
+  }
+}
+
+/* Forced colours: map the ring to system colours so the indicator stays
+   distinct from the track whatever palette the person has chosen.
+   The two-class selectors match the appearance rules' specificity, so this
+   block wins only by source order: keep it after them. */
+@media (forced-colors: active) {
+  .mds-spinner .mds-spinner-track {
+    stroke: GrayText;
+  }
+
+  .mds-spinner .mds-spinner-indicator {
+    stroke: CanvasText;
   }
 }
 .mds-switch {
@@ -4819,7 +5284,7 @@
   background-color: transparent;
   border: var(--mds-stroke-weight-sm) solid
     var(--mds-border-interactive-secondary-default);
-  border-radius: var(--mds-border-radius-sm);
+  border-radius: var(--mds-border-radius-md);
 
   /* Animate default -> hover fill; border state changes remain immediate. */
   transition: background-color 150ms ease;

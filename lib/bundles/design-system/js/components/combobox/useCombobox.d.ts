@@ -1,6 +1,6 @@
 import { Placement, useInteractions } from '@floating-ui/react';
 import { CSSProperties, ForwardedRef, RefCallback, RefObject } from 'react';
-import { ComboboxOption } from './Combobox';
+import { ComboboxOption } from './Combobox.js';
 /** Rows rendered at first, and added each time the list is scrolled to its end. */
 export declare const COMBOBOX_RENDER_PAGE = 100;
 type ValueInput = string | string[] | null | undefined;

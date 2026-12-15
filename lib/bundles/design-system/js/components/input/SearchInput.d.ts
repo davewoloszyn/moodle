@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { BaseInputProps } from './BaseInput';
+import { BaseInputProps } from './BaseInput.js';
 /** Props for SearchInput. */
 export interface SearchInputProps extends Omit<BaseInputProps, 'inputType' | 'startIcon' | 'type' | 'readOnly' | 'suppressNativeInvalid' | 'wrapperProps'> {
     /** Accessible label for the button that clears the field's current value. */

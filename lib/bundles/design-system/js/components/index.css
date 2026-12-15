@@ -14,16 +14,34 @@
 @import './input/index.css';
 @import './input/index.css';
 @import './link/index.css';
+@import './modal/index.css';
 @import './nav-pill/index.css';
 @import './pagination/index.css';
 @import './progress-bar/index.css';
 @import './radio/index.css';
 @import './radio/index.css';
 @import './select/index.css';
+@import './spinner/index.css';
 @import './switch/index.css';
 @import './tag/index.css';
 @import './textarea/index.css';
 @import './tooltip/index.css';
+/* Scrim behind layered surfaces (see Scrim.tsx).
+   Design decision: black at 42% opacity, which gives the modal
+   edge 3:1 against a white page, plus a blur of 8 px. Both values come from
+   the scrim tokens. */
+.mds-scrim {
+  background-color: var(--mds-scrim-background);
+  backdrop-filter: blur(var(--mds-scrim-blur));
+}
+
+/* A full-screen blur is costly to paint and reads as transparency, so drop it
+   for people who ask for less. The dim stays, so the modal edge keeps its contrast. */
+@media (prefers-reduced-transparency: reduce) {
+  .mds-scrim {
+    backdrop-filter: none;
+  }
+}
 .mds-btn.btn.mds-btn--icon-only.mds-btn--size-sm.mds-field-info-button {
   padding: 0;
 }

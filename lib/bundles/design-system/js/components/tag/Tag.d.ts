@@ -1,5 +1,5 @@
 import { AnchorHTMLAttributes, HTMLAttributes, MouseEvent } from 'react';
-import { TagContentAvatar } from '../_internal/TagContent';
+import { TagContentAvatar } from '../_internal/TagContent.js';
 /**
  * Link-mode colour variant. Deliberately scoped to what Figma/ZeroHeight
  * have actually designed for Tag — `Default` and `Danger` only. Badge

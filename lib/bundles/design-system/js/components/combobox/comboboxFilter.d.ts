@@ -1,4 +1,4 @@
-import { ComboboxOption } from './Combobox';
+import { ComboboxOption } from './Combobox.js';
 /**
  * Case- and accent-insensitive, matches anywhere in the label, username, email
  * or institution. Ranked: label starts with the query, label contains it, a

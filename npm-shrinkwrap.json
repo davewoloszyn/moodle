@@ -4257,9 +4257,9 @@
       }
     },
     "node_modules/@moodlehq/design-system": {
-      "version": "5.6.0",
-      "resolved": "https://registry.npmjs.org/@moodlehq/design-system/-/design-system-5.6.0.tgz",
-      "integrity": "sha512-MxyV7fK1SYX27w6uJzSm02Y0M6HDdLaqIZ9zeKYkh1tPepS4cYP+8SfwyndT973c2/KlF65u1W7A6PvLJZwOmQ==",
+      "version": "5.7.0",
+      "resolved": "https://registry.npmjs.org/@moodlehq/design-system/-/design-system-5.7.0.tgz",
+      "integrity": "sha512-x6uzQU8kCoyjkwgqIaz8m+k3uBHSFEjVlNLTtB8lJBe0wWVwI1+4gMqZisWxNmVrb/WVHTtEelDrgs7pxKaMfg==",
       "license": "GPL-3.0-only",
       "dependencies": {
         "@floating-ui/react": "^0.27.19"

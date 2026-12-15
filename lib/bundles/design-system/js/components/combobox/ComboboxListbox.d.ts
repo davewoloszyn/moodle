@@ -1,6 +1,6 @@
 import { useInteractions } from '@floating-ui/react';
 import { CSSProperties, HTMLAttributes } from 'react';
-import { ComboboxOption } from './Combobox';
+import { ComboboxOption } from './Combobox.js';
 type GetOptionProps = ReturnType<typeof useInteractions>['getItemProps'];
 export interface ComboboxListboxProps {
     popupId: string;
