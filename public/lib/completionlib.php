@@ -971,15 +971,209 @@ class completion_info {
         }
 
         if ($acriteria) {
-            // Delete all criteria completions relating to this activity
-            $DB->delete_records('course_completion_crit_compl', array('course' => $this->course_id, 'criteriaid' => $acriteria->id));
-            $DB->delete_records('course_completions', array('course' => $this->course_id));
+            $this->delete_invalidated_course_completions($acriteria);
         }
 
-        // Difficult to find affected users, just purge all completion cache.
+        // Difficult to find affected users for activity completion, purge completion and progress caches.
         cache::make('core', 'completion')->purge();
-        cache::make('core', 'coursecompletion')->purge();
         cache::make_from_params(cache_store::MODE_REQUEST, 'core', 'course_progress')->purge();
+    }
+
+    /**
+     * Deletes course completion records only for users invalidated by resetting an activity criterion.
+     *
+     * Removes completion records for the given activity criterion and deletes course completion records
+     * only for users whose remaining criteria completions no longer satisfy the course completion rules.
+     * Users whose remaining criteria still satisfy course completion retain their existing course_completions
+     * record and original timecompleted timestamp (consistent with {@see completion_completion::mark_complete()}).
+     * The coursecompletion cache is invalidated after the transaction commits only for affected users.
+     *
+     * @param completion_criteria $acriteria The activity completion criterion being reset.
+     * @return void
+     */
+    private function delete_invalidated_course_completions(completion_criteria $acriteria): void {
+        global $DB;
+
+        // Nothing in course completion is affected if no user has completed this criterion yet.
+        $hascompletions = $DB->record_exists('course_completion_crit_compl', [
+            'course' => $this->course_id,
+            'criteriaid' => $acriteria->id,
+        ]);
+        if (!$hascompletions) {
+            return;
+        }
+
+        $overall = (int) $this->get_aggregation_method();
+        $activity = (int) $this->get_aggregation_method(COMPLETION_CRITERIA_TYPE_ACTIVITY);
+
+        $transaction = $DB->start_delegated_transaction();
+        $purgeallcoursecompletioncache = false;
+        $userstodelete = [];
+
+        if ($overall === COMPLETION_AGGREGATION_ALL && $activity === COMPLETION_AGGREGATION_ALL) {
+            // When both overall and activity aggregation require ALL criteria, any user who completed
+            // this activity criterion loses course completion. Preserve in-progress records and delete
+            // completed ones before removing crit_compl rows.
+            $sql = "course = :course
+                    AND timecompleted IS NOT NULL
+                    AND userid IN (
+                        SELECT userid
+                          FROM {course_completion_crit_compl}
+                         WHERE course = :critcourse
+                           AND criteriaid = :criteriaid
+                           AND timecompleted IS NOT NULL
+                    )";
+            $DB->delete_records_select('course_completions', $sql, [
+                'course' => $this->course_id,
+                'critcourse' => $this->course_id,
+                'criteriaid' => $acriteria->id,
+            ]);
+            $purgeallcoursecompletioncache = true;
+        } else {
+            // With ANY aggregation, users who completed this criterion may still satisfy the course
+            // completion requirements through other criteria. Re-evaluate only affected completed users.
+            $allcriteria = $this->get_criteria();
+            $prerequisite = (int) $this->get_aggregation_method(COMPLETION_CRITERIA_TYPE_COURSE);
+            $role = (int) $this->get_aggregation_method(COMPLETION_CRITERIA_TYPE_ROLE);
+
+            $sql = "SELECT cco.userid, ccocr.criteriaid
+                      FROM {course_completions} cco
+                INNER JOIN {course_completion_crit_compl} affected
+                        ON affected.course = cco.course
+                       AND affected.userid = cco.userid
+                       AND affected.criteriaid = :criteriaid
+                       AND affected.timecompleted IS NOT NULL
+                 LEFT JOIN {course_completion_crit_compl} ccocr
+                        ON ccocr.course = cco.course
+                       AND ccocr.userid = cco.userid
+                       AND ccocr.criteriaid <> :excludecriteriaid
+                       AND ccocr.timecompleted IS NOT NULL
+                     WHERE cco.course = :course
+                       AND cco.timecompleted IS NOT NULL
+                  ORDER BY cco.userid";
+            $params = [
+                'course' => $this->course_id,
+                'criteriaid' => $acriteria->id,
+                'excludecriteriaid' => $acriteria->id,
+            ];
+
+            $issatisfied = fn(array $completedids): bool => $this->are_criteria_satisfied(
+                $allcriteria,
+                $completedids,
+                $overall,
+                $activity,
+                $prerequisite,
+                $role,
+            );
+
+            $currentuserid = null;
+            $completedcriteriaids = [];
+
+            $rs = $DB->get_recordset_sql($sql, $params);
+            foreach ($rs as $record) {
+                if ($currentuserid !== null && $record->userid != $currentuserid) {
+                    if (!$issatisfied($completedcriteriaids)) {
+                        $userstodelete[] = $currentuserid;
+                    }
+                    $completedcriteriaids = [];
+                }
+
+                $currentuserid = $record->userid;
+                if (!empty($record->criteriaid)) {
+                    $completedcriteriaids[$record->criteriaid] = true;
+                }
+            }
+            $rs->close();
+
+            if ($currentuserid !== null && !$issatisfied($completedcriteriaids)) {
+                $userstodelete[] = $currentuserid;
+            }
+
+            // Delete invalidated course completion records in chunks to respect DB parameter limits.
+            foreach (array_chunk($userstodelete, 500) as $chunk) {
+                [$insql, $inparams] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED);
+                $inparams['course'] = $this->course_id;
+                $DB->delete_records_select(
+                    'course_completions',
+                    "course = :course AND userid {$insql}",
+                    $inparams,
+                );
+            }
+        }
+
+        // Delete all criteria completions relating to this activity.
+        $DB->delete_records('course_completion_crit_compl', [
+            'course' => $this->course_id,
+            'criteriaid' => $acriteria->id,
+        ]);
+
+        $transaction->allow_commit();
+
+        // Invalidate coursecompletion cache only after commit and only for affected entries.
+        if ($purgeallcoursecompletioncache) {
+            cache::make('core', 'coursecompletion')->purge();
+        } else if (!empty($userstodelete)) {
+            $coursecompletioncache = cache::make('core', 'coursecompletion');
+            foreach (array_chunk($userstodelete, 500) as $chunk) {
+                $keys = array_map(
+                    fn($userid): string => "{$userid}_{$this->course_id}",
+                    $chunk,
+                );
+                $coursecompletioncache->delete_many($keys);
+            }
+        }
+    }
+
+    /**
+     * Checks whether a set of completed criterion IDs satisfies the course completion rules.
+     *
+     * Mirrors the aggregation logic in {@see aggregate_completions()}.
+     *
+     * @param completion_criteria[] $allcriteria All completion criteria configured for the course.
+     * @param array $completedcriteriaids Map of completed criterion ID => true.
+     * @param int $overall Overall course aggregation method (COMPLETION_AGGREGATION_ALL or COMPLETION_AGGREGATION_ANY).
+     * @param int $activity Activity criteria aggregation method.
+     * @param int $prerequisite Course prerequisite criteria aggregation method.
+     * @param int $role Role criteria aggregation method.
+     * @return bool True if the remaining completed criteria still satisfy course completion, false otherwise.
+     */
+    private function are_criteria_satisfied(
+        array $allcriteria,
+        array $completedcriteriaids,
+        int $overall,
+        int $activity,
+        int $prerequisite,
+        int $role
+    ): bool {
+        $overallstatus = null;
+        $activitystatus = null;
+        $prerequisitestatus = null;
+        $rolestatus = null;
+
+        foreach ($allcriteria as $criterion) {
+            $iscomplete = isset($completedcriteriaids[$criterion->id]);
+            if ($criterion->criteriatype == COMPLETION_CRITERIA_TYPE_ACTIVITY) {
+                completion_cron_aggregate($activity, $iscomplete, $activitystatus);
+            } else if ($criterion->criteriatype == COMPLETION_CRITERIA_TYPE_COURSE) {
+                completion_cron_aggregate($prerequisite, $iscomplete, $prerequisitestatus);
+            } else if ($criterion->criteriatype == COMPLETION_CRITERIA_TYPE_ROLE) {
+                completion_cron_aggregate($role, $iscomplete, $rolestatus);
+            } else {
+                completion_cron_aggregate($overall, $iscomplete, $overallstatus);
+            }
+        }
+
+        if ($rolestatus !== null) {
+            completion_cron_aggregate($overall, $rolestatus, $overallstatus);
+        }
+        if ($activitystatus !== null) {
+            completion_cron_aggregate($overall, $activitystatus, $overallstatus);
+        }
+        if ($prerequisitestatus !== null) {
+            completion_cron_aggregate($overall, $prerequisitestatus, $overallstatus);
+        }
+
+        return (bool) $overallstatus;
     }
 
     /**

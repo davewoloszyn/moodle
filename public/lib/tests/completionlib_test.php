@@ -2319,6 +2319,507 @@ final class completionlib_test extends advanced_testcase {
 
         $this->assertCount(2, $criteria);
     }
+
+    /**
+     * Configures activity completion criteria and aggregation methods for a course.
+     *
+     * @param stdClass $course The course object.
+     * @param array $cmids List of course module IDs to include as activity criteria.
+     * @param int $activityaggregation Aggregation method for activity criteria.
+     * @param int $overallaggregation Overall course aggregation method.
+     * @return void
+     */
+    private function setup_activity_course_completion(
+        stdClass $course,
+        array $cmids,
+        int $activityaggregation,
+        int $overallaggregation = COMPLETION_AGGREGATION_ALL
+    ): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/completion/criteria/completion_criteria.php');
+        require_once($CFG->dirroot . '/completion/criteria/completion_criteria_activity.php');
+
+        $criteriadata = (object) [
+            'id' => $course->id,
+            'criteria_activity' => array_fill_keys($cmids, 1),
+        ];
+        $criterion = new completion_criteria_activity();
+        $criterion->update_config($criteriadata);
+
+        $overall = new completion_aggregation([
+            'course' => $course->id,
+            'criteriatype' => null,
+        ]);
+        $overall->setMethod($overallaggregation);
+        $overall->save();
+
+        $activity = new completion_aggregation([
+            'course' => $course->id,
+            'criteriatype' => COMPLETION_CRITERIA_TYPE_ACTIVITY,
+        ]);
+        $activity->setMethod($activityaggregation);
+        $activity->save();
+    }
+
+    /**
+     * Tests that editing an incomplete activity preserves existing course completions.
+     */
+    public function test_update_moduleinfo_preserves_course_completion_when_other_activity_incomplete(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/course/modlib.php');
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $student = $this->getDataGenerator()->create_user();
+        $teacher = $this->getDataGenerator()->create_user();
+        $studentrole = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
+        $teacherrole = $DB->get_record('role', ['shortname' => 'editingteacher'], '*', MUST_EXIST);
+        $this->getDataGenerator()->enrol_user($student->id, $course->id, $studentrole->id);
+        $this->getDataGenerator()->enrol_user($teacher->id, $course->id, $teacherrole->id);
+
+        $page1 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course->id],
+            [
+                'completion' => COMPLETION_TRACKING_AUTOMATIC,
+                'completionview' => COMPLETION_VIEW_REQUIRED,
+            ]
+        );
+        $page2 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course->id],
+            [
+                'completion' => COMPLETION_TRACKING_AUTOMATIC,
+                'completionview' => COMPLETION_VIEW_REQUIRED,
+            ]
+        );
+
+        $this->setup_activity_course_completion(
+            $course,
+            [$page1->cmid, $page2->cmid],
+            COMPLETION_AGGREGATION_ANY
+        );
+
+        $cm1 = get_coursemodule_from_id('page', $page1->cmid, $course->id, false, MUST_EXIST);
+        $cm2 = get_coursemodule_from_id('page', $page2->cmid, $course->id, false, MUST_EXIST);
+
+        // Both users complete only the first activity via automatic view completion, satisfying ANY aggregation.
+        $completion = new completion_info($course);
+        $completion->set_module_viewed($cm1, $student->id);
+        $completion->set_module_viewed($cm1, $teacher->id);
+
+        $this->assertTrue($completion->is_course_complete($student->id));
+        $this->assertTrue($completion->is_course_complete($teacher->id));
+
+        $studentcomplbefore = new completion_completion(['course' => $course->id, 'userid' => $student->id]);
+        $teachercomplbefore = new completion_completion(['course' => $course->id, 'userid' => $teacher->id]);
+
+        // Populate coursecompletion cache and verify it is not purged when updating an incomplete activity.
+        $coursecompletioncache = cache::make('core', 'coursecompletion');
+        $studentcachekey = "{$student->id}_{$course->id}";
+        $this->assertNotFalse($coursecompletioncache->get($studentcachekey));
+
+        // Editing the second activity (with 0 completions) sets completionunlocked = 1 and resets its automatic state.
+        [$cm, , , $data] = get_moduleinfo_data($cm2, $course);
+        $data->name = 'Test page 2 updated';
+        $data->introeditor['text'] = 'Updated description';
+        $data->page = ['text' => $data->content, 'format' => $data->contentformat, 'itemid' => 0];
+        $data->printintro = 0;
+        $data->printlastmodified = 0;
+        $data->completionunlocked = 1;
+        update_moduleinfo($cm, $data, $course);
+
+        // Both users must retain their activity completion on page 1, course completion, and cache entry.
+        $this->assertNotFalse($coursecompletioncache->get($studentcachekey));
+        $this->assertEquals(
+            COMPLETION_COMPLETE,
+            $completion->get_data($cm1, false, $student->id)->completionstate
+        );
+        $this->assertEquals(
+            COMPLETION_COMPLETE,
+            $completion->get_data($cm1, false, $teacher->id)->completionstate
+        );
+        $this->assertTrue($completion->is_course_complete($student->id));
+        $this->assertTrue($completion->is_course_complete($teacher->id));
+
+        $studentcomplafter = new completion_completion(['course' => $course->id, 'userid' => $student->id]);
+        $teachercomplafter = new completion_completion(['course' => $course->id, 'userid' => $teacher->id]);
+        $this->assertEquals($studentcomplbefore->timecompleted, $studentcomplafter->timecompleted);
+        $this->assertEquals($teachercomplbefore->timecompleted, $teachercomplafter->timecompleted);
+    }
+
+    /**
+     * Tests delete_all_state() with ANY activity aggregation across unaffected, single-criterion, and multi-criterion users.
+     */
+    public function test_delete_all_state_any_activity_aggregation(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $usera = $this->getDataGenerator()->create_user();
+        $userb = $this->getDataGenerator()->create_user();
+        $userc = $this->getDataGenerator()->create_user();
+        $studentrole = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
+        $this->getDataGenerator()->enrol_user($usera->id, $course->id, $studentrole->id);
+        $this->getDataGenerator()->enrol_user($userb->id, $course->id, $studentrole->id);
+        $this->getDataGenerator()->enrol_user($userc->id, $course->id, $studentrole->id);
+
+        $page1 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course->id],
+            ['completion' => COMPLETION_TRACKING_MANUAL]
+        );
+        $page2 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course->id],
+            ['completion' => COMPLETION_TRACKING_MANUAL]
+        );
+
+        $this->setup_activity_course_completion(
+            $course,
+            [$page1->cmid, $page2->cmid],
+            COMPLETION_AGGREGATION_ANY
+        );
+
+        $cm1 = get_coursemodule_from_id('page', $page1->cmid, $course->id, false, MUST_EXIST);
+        $cm2 = get_coursemodule_from_id('page', $page2->cmid, $course->id, false, MUST_EXIST);
+        $completion = new completion_info($course);
+
+        // User A completes page 1 only; User B completes page 2 only; User C completes both pages.
+        $completion->update_state($cm1, COMPLETION_COMPLETE, $usera->id);
+        $completion->update_state($cm2, COMPLETION_COMPLETE, $userb->id);
+        $completion->update_state($cm1, COMPLETION_COMPLETE, $userc->id);
+        $completion->update_state($cm2, COMPLETION_COMPLETE, $userc->id);
+
+        $this->assertTrue($completion->is_course_complete($usera->id));
+        $this->assertTrue($completion->is_course_complete($userb->id));
+        $this->assertTrue($completion->is_course_complete($userc->id));
+
+        $useracomplbefore = new completion_completion(['course' => $course->id, 'userid' => $usera->id]);
+        $userccomplbefore = new completion_completion(['course' => $course->id, 'userid' => $userc->id]);
+
+        $criteria1 = $DB->get_record('course_completion_criteria', [
+            'course' => $course->id,
+            'criteriatype' => COMPLETION_CRITERIA_TYPE_ACTIVITY,
+            'moduleinstance' => $cm1->id,
+        ], '*', MUST_EXIST);
+        $criteria2 = $DB->get_record('course_completion_criteria', [
+            'course' => $course->id,
+            'criteriatype' => COMPLETION_CRITERIA_TYPE_ACTIVITY,
+            'moduleinstance' => $cm2->id,
+        ], '*', MUST_EXIST);
+
+        // Reset completion state for page 2.
+        $completion->delete_all_state($cm2);
+
+        // User A did not complete page 2 and must retain course completion and page 1 criterion completion.
+        $this->assertTrue($completion->is_course_complete($usera->id));
+        $useracomplafter = new completion_completion(['course' => $course->id, 'userid' => $usera->id]);
+        $this->assertEquals($useracomplbefore->timecompleted, $useracomplafter->timecompleted);
+        $this->assertTrue($DB->record_exists('course_completion_crit_compl', [
+            'course' => $course->id,
+            'userid' => $usera->id,
+            'criteriaid' => $criteria1->id,
+        ]));
+
+        // User B completed only page 2 and must lose both criterion completion and course completion.
+        $this->assertFalse($completion->is_course_complete($userb->id));
+        $this->assertFalse($DB->record_exists('course_completions', [
+            'course' => $course->id,
+            'userid' => $userb->id,
+        ]));
+        $this->assertFalse($DB->record_exists('course_completion_crit_compl', [
+            'course' => $course->id,
+            'userid' => $userb->id,
+            'criteriaid' => $criteria2->id,
+        ]));
+
+        // User C loses page 2 criterion completion, but retains page 1 criterion completion and course completion.
+        $this->assertFalse($DB->record_exists('course_completion_crit_compl', [
+            'course' => $course->id,
+            'userid' => $userc->id,
+            'criteriaid' => $criteria2->id,
+        ]));
+        $this->assertTrue($DB->record_exists('course_completion_crit_compl', [
+            'course' => $course->id,
+            'userid' => $userc->id,
+            'criteriaid' => $criteria1->id,
+        ]));
+        $this->assertTrue($completion->is_course_complete($userc->id));
+        $userccomplafter = new completion_completion(['course' => $course->id, 'userid' => $userc->id]);
+        $this->assertEquals($userccomplbefore->timecompleted, $userccomplafter->timecompleted);
+    }
+
+    /**
+     * Tests delete_all_state() with ALL activity aggregation invalidates only users who completed the reset activity.
+     */
+    public function test_delete_all_state_all_activity_aggregation(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $user = $this->getDataGenerator()->create_user();
+        $inprogresspage1user = $this->getDataGenerator()->create_user();
+        $inprogresspage2user = $this->getDataGenerator()->create_user();
+        $studentrole = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, $studentrole->id);
+        $this->getDataGenerator()->enrol_user($inprogresspage1user->id, $course->id, $studentrole->id);
+        $this->getDataGenerator()->enrol_user($inprogresspage2user->id, $course->id, $studentrole->id);
+
+        $page1 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course->id],
+            ['completion' => COMPLETION_TRACKING_MANUAL]
+        );
+        $page2 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course->id],
+            ['completion' => COMPLETION_TRACKING_MANUAL]
+        );
+
+        $this->setup_activity_course_completion(
+            $course,
+            [$page1->cmid, $page2->cmid],
+            COMPLETION_AGGREGATION_ALL
+        );
+
+        $cm1 = get_coursemodule_from_id('page', $page1->cmid, $course->id, false, MUST_EXIST);
+        $cm2 = get_coursemodule_from_id('page', $page2->cmid, $course->id, false, MUST_EXIST);
+        $completion = new completion_info($course);
+
+        $completion->update_state($cm1, COMPLETION_COMPLETE, $user->id);
+        $completion->update_state($cm2, COMPLETION_COMPLETE, $user->id);
+        $completion->update_state($cm1, COMPLETION_COMPLETE, $inprogresspage1user->id);
+        $completion->update_state($cm2, COMPLETION_COMPLETE, $inprogresspage2user->id);
+        $this->assertTrue($completion->is_course_complete($user->id));
+        $this->assertFalse($completion->is_course_complete($inprogresspage1user->id));
+        $this->assertFalse($completion->is_course_complete($inprogresspage2user->id));
+
+        $inprogress1before = new completion_completion(['course' => $course->id, 'userid' => $inprogresspage1user->id]);
+        $inprogress2before = new completion_completion(['course' => $course->id, 'userid' => $inprogresspage2user->id]);
+
+        $criteria1 = $DB->get_record('course_completion_criteria', [
+            'course' => $course->id,
+            'criteriatype' => COMPLETION_CRITERIA_TYPE_ACTIVITY,
+            'moduleinstance' => $cm1->id,
+        ], '*', MUST_EXIST);
+        $criteria2 = $DB->get_record('course_completion_criteria', [
+            'course' => $course->id,
+            'criteriatype' => COMPLETION_CRITERIA_TYPE_ACTIVITY,
+            'moduleinstance' => $cm2->id,
+        ], '*', MUST_EXIST);
+
+        $completion->delete_all_state($cm2);
+
+        $this->assertFalse($completion->is_course_complete($user->id));
+        $this->assertFalse($DB->record_exists('course_completions', [
+            'course' => $course->id,
+            'userid' => $user->id,
+        ]));
+        $this->assertFalse($DB->record_exists('course_completion_crit_compl', [
+            'course' => $course->id,
+            'userid' => $user->id,
+            'criteriaid' => $criteria2->id,
+        ]));
+        $this->assertTrue($DB->record_exists('course_completion_crit_compl', [
+            'course' => $course->id,
+            'userid' => $user->id,
+            'criteriaid' => $criteria1->id,
+        ]));
+
+        // In-progress users retain their course_completions progress timestamps; only page 2 crit_compl is removed.
+        $inprogress1after = new completion_completion(['course' => $course->id, 'userid' => $inprogresspage1user->id]);
+        $this->assertNotEmpty($inprogress1after->id);
+        $this->assertNull($inprogress1after->timecompleted);
+        $this->assertEquals($inprogress1before->timestarted, $inprogress1after->timestarted);
+        $this->assertTrue($DB->record_exists('course_completion_crit_compl', [
+            'course' => $course->id,
+            'userid' => $inprogresspage1user->id,
+            'criteriaid' => $criteria1->id,
+        ]));
+
+        $inprogress2after = new completion_completion(['course' => $course->id, 'userid' => $inprogresspage2user->id]);
+        $this->assertNotEmpty($inprogress2after->id);
+        $this->assertNull($inprogress2after->timecompleted);
+        $this->assertEquals($inprogress2before->timestarted, $inprogress2after->timestarted);
+        $this->assertFalse($DB->record_exists('course_completion_crit_compl', [
+            'course' => $course->id,
+            'userid' => $inprogresspage2user->id,
+            'criteriaid' => $criteria2->id,
+        ]));
+    }
+
+    /**
+     * Tests delete_all_state() with overall ANY aggregation preserves course completion satisfied by another criterion type.
+     */
+    public function test_delete_all_state_overall_any_with_grade_criterion(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/completion/criteria/completion_criteria_grade.php');
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $usera = $this->getDataGenerator()->create_user();
+        $userb = $this->getDataGenerator()->create_user();
+        $userc = $this->getDataGenerator()->create_user();
+        $studentrole = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
+        $this->getDataGenerator()->enrol_user($usera->id, $course->id, $studentrole->id);
+        $this->getDataGenerator()->enrol_user($userb->id, $course->id, $studentrole->id);
+        $this->getDataGenerator()->enrol_user($userc->id, $course->id, $studentrole->id);
+
+        $page1 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course->id],
+            ['completion' => COMPLETION_TRACKING_MANUAL]
+        );
+        $page2 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course->id],
+            ['completion' => COMPLETION_TRACKING_MANUAL]
+        );
+
+        $this->setup_activity_course_completion(
+            $course,
+            [$page1->cmid, $page2->cmid],
+            COMPLETION_AGGREGATION_ALL,
+            COMPLETION_AGGREGATION_ANY
+        );
+
+        $gradecriterion = new completion_criteria_grade();
+        $gradecriteriadata = (object) [
+            'id' => $course->id,
+            'criteria_grade' => 1,
+            'criteria_grade_value' => 50,
+        ];
+        $gradecriterion->update_config($gradecriteriadata);
+
+        $cm1 = get_coursemodule_from_id('page', $page1->cmid, $course->id, false, MUST_EXIST);
+        $cm2 = get_coursemodule_from_id('page', $page2->cmid, $course->id, false, MUST_EXIST);
+        $completion = new completion_info($course);
+
+        // User A and B complete both activities (User A also completes grade); User C only completes page 2 (in progress).
+        $completion->update_state($cm1, COMPLETION_COMPLETE, $usera->id);
+        $completion->update_state($cm2, COMPLETION_COMPLETE, $usera->id);
+        $completion->update_state($cm1, COMPLETION_COMPLETE, $userb->id);
+        $completion->update_state($cm2, COMPLETION_COMPLETE, $userb->id);
+        $completion->update_state($cm2, COMPLETION_COMPLETE, $userc->id);
+
+        $gradecriteriarecord = $DB->get_record('course_completion_criteria', [
+            'course' => $course->id,
+            'criteriatype' => COMPLETION_CRITERIA_TYPE_GRADE,
+        ], '*', MUST_EXIST);
+        $critcompl = new completion_criteria_completion([
+            'course' => $course->id,
+            'userid' => $usera->id,
+            'criteriaid' => $gradecriteriarecord->id,
+        ]);
+        $critcompl->mark_complete(time());
+
+        $this->assertTrue($completion->is_course_complete($usera->id));
+        $this->assertTrue($completion->is_course_complete($userb->id));
+        $this->assertFalse($completion->is_course_complete($userc->id));
+
+        $userccomplbefore = new completion_completion(['course' => $course->id, 'userid' => $userc->id]);
+        $page2criteria = $DB->get_record('course_completion_criteria', [
+            'course' => $course->id,
+            'criteriatype' => COMPLETION_CRITERIA_TYPE_ACTIVITY,
+            'moduleinstance' => $cm2->id,
+        ], '*', MUST_EXIST);
+
+        $completion->delete_all_state($cm2);
+
+        // User A remains complete via the grade criterion; User B loses course completion.
+        $this->assertTrue($completion->is_course_complete($usera->id));
+        $this->assertFalse($completion->is_course_complete($userb->id));
+        $this->assertFalse($DB->record_exists('course_completions', [
+            'course' => $course->id,
+            'userid' => $userb->id,
+        ]));
+
+        // User C retains in-progress course_completions record while losing page 2 crit_compl.
+        $userccomplafter = new completion_completion(['course' => $course->id, 'userid' => $userc->id]);
+        $this->assertNotEmpty($userccomplafter->id);
+        $this->assertNull($userccomplafter->timecompleted);
+        $this->assertEquals($userccomplbefore->timestarted, $userccomplafter->timestarted);
+        $this->assertFalse($DB->record_exists('course_completion_crit_compl', [
+            'course' => $course->id,
+            'userid' => $userc->id,
+            'criteriaid' => $page2criteria->id,
+        ]));
+    }
+
+    /**
+     * Tests that delete_all_state() only affects course completions within the target course.
+     */
+    public function test_delete_all_state_cross_course_isolation(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course1 = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $course2 = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $user = $this->getDataGenerator()->create_user();
+        $studentrole = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
+        $this->getDataGenerator()->enrol_user($user->id, $course1->id, $studentrole->id);
+        $this->getDataGenerator()->enrol_user($user->id, $course2->id, $studentrole->id);
+
+        $c1page1 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course1->id],
+            ['completion' => COMPLETION_TRACKING_MANUAL]
+        );
+        $c1page2 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course1->id],
+            ['completion' => COMPLETION_TRACKING_MANUAL]
+        );
+        $c2page1 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course2->id],
+            ['completion' => COMPLETION_TRACKING_MANUAL]
+        );
+        $c2page2 = $this->getDataGenerator()->create_module(
+            'page',
+            ['course' => $course2->id],
+            ['completion' => COMPLETION_TRACKING_MANUAL]
+        );
+
+        $this->setup_activity_course_completion($course1, [$c1page1->cmid, $c1page2->cmid], COMPLETION_AGGREGATION_ALL);
+        $this->setup_activity_course_completion($course2, [$c2page1->cmid, $c2page2->cmid], COMPLETION_AGGREGATION_ALL);
+
+        $c1cm1 = get_coursemodule_from_id('page', $c1page1->cmid, $course1->id, false, MUST_EXIST);
+        $c1cm2 = get_coursemodule_from_id('page', $c1page2->cmid, $course1->id, false, MUST_EXIST);
+        $c2cm1 = get_coursemodule_from_id('page', $c2page1->cmid, $course2->id, false, MUST_EXIST);
+        $c2cm2 = get_coursemodule_from_id('page', $c2page2->cmid, $course2->id, false, MUST_EXIST);
+
+        $completion1 = new completion_info($course1);
+        $completion2 = new completion_info($course2);
+
+        $completion1->update_state($c1cm1, COMPLETION_COMPLETE, $user->id);
+        $completion1->update_state($c1cm2, COMPLETION_COMPLETE, $user->id);
+        $completion2->update_state($c2cm1, COMPLETION_COMPLETE, $user->id);
+        $completion2->update_state($c2cm2, COMPLETION_COMPLETE, $user->id);
+
+        $this->assertTrue($completion1->is_course_complete($user->id));
+        $this->assertTrue($completion2->is_course_complete($user->id));
+
+        $completion1->delete_all_state($c1cm2);
+
+        $this->assertFalse($completion1->is_course_complete($user->id));
+        $this->assertTrue($completion2->is_course_complete($user->id));
+        $this->assertCount(2, $DB->get_records('course_completion_crit_compl', [
+            'course' => $course2->id,
+            'userid' => $user->id,
+        ]));
+    }
 }
 
 class core_completionlib_fake_recordset implements Iterator {
