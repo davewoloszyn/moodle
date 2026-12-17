@@ -1,6 +1,18 @@
 {
+  "discussionlist/components/DiscussionCard": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
+  "discussionlist/components/DiscussionCardSkeleton": {
+    "eject": "risky",
+    "wrap": "risky"
+  },
   "discussionlist/DiscussionList": {
     "eject": "prohibited",
     "wrap": "risky"
+  },
+  "local/mds/Card": {
+    "eject": "prohibited",
+    "wrap": "prohibited"
   }
 }
