@@ -2451,6 +2451,113 @@ final class completionlib_test extends advanced_testcase {
     }
 
     /**
+     * Data provider for test_update_moduleinfo_resets_completed_automatic_activity().
+     *
+     * @return array[]
+     */
+    public static function update_moduleinfo_resets_completed_automatic_activity_provider(): array {
+        return [
+            'ANY activity aggregation keeps the original course completion' => [
+                'activityaggregation' => COMPLETION_AGGREGATION_ANY,
+                'keepsoriginalcompletion' => true,
+            ],
+            'ALL activity aggregation recalculates the course completion' => [
+                'activityaggregation' => COMPLETION_AGGREGATION_ALL,
+                'keepsoriginalcompletion' => false,
+            ],
+        ];
+    }
+
+    /**
+     * Tests editing an activity that users have completed, with automatic completion, through update_moduleinfo().
+     *
+     * This runs the full reset path: delete_all_state() decides which course completions to keep, then
+     * reset_all_state() recalculates the activity state for each user. A user who still meets the activity
+     * conditions must end up with course completion either way. Under ANY aggregation the original course
+     * completion is kept, so its timecompleted is unchanged and no course_completed event is triggered again.
+     *
+     * @param int $activityaggregation Aggregation method for the activity criteria.
+     * @param bool $keepsoriginalcompletion Whether the original course completion record is expected to be kept.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('update_moduleinfo_resets_completed_automatic_activity_provider')]
+    public function test_update_moduleinfo_resets_completed_automatic_activity(
+        int $activityaggregation,
+        bool $keepsoriginalcompletion,
+    ): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/course/modlib.php');
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+
+        $completionoptions = [
+            'completion' => COMPLETION_TRACKING_AUTOMATIC,
+            'completionview' => COMPLETION_VIEW_REQUIRED,
+        ];
+        $page1 = $this->getDataGenerator()->create_module('page', ['course' => $course->id], $completionoptions);
+        $page2 = $this->getDataGenerator()->create_module('page', ['course' => $course->id], $completionoptions);
+
+        $this->setup_activity_course_completion($course, [$page1->cmid, $page2->cmid], $activityaggregation);
+
+        $cm1 = get_coursemodule_from_id('page', $page1->cmid, $course->id, false, MUST_EXIST);
+        $cm2 = get_coursemodule_from_id('page', $page2->cmid, $course->id, false, MUST_EXIST);
+
+        // The student views both pages, so they complete both activities and the course.
+        $completion = new completion_info($course);
+        $completion->set_module_viewed($cm1, $student->id);
+        $completion->set_module_viewed($cm2, $student->id);
+        $this->assertTrue($completion->is_course_complete($student->id));
+        $completionbefore = new completion_completion(['course' => $course->id, 'userid' => $student->id]);
+
+        $criteria2 = $DB->get_record('course_completion_criteria', [
+            'course' => $course->id,
+            'criteriatype' => COMPLETION_CRITERIA_TYPE_ACTIVITY,
+            'moduleinstance' => $cm2->id,
+        ], '*', MUST_EXIST);
+
+        // Edit the second page, which the student has completed, and unlock its completion settings.
+        [$cm, , , $data] = get_moduleinfo_data($cm2, $course);
+        $data->introeditor['text'] = 'Updated description';
+        $data->page = ['text' => $data->content, 'format' => $data->contentformat, 'itemid' => 0];
+        $data->printintro = 0;
+        $data->printlastmodified = 0;
+        $data->completionunlocked = 1;
+
+        $this->waitForSecond();
+        $sink = $this->redirectEvents();
+        update_moduleinfo($cm, $data, $course);
+        $events = $sink->get_events();
+        $sink->close();
+
+        // The student still meets the view condition, so the second page is recalculated as complete.
+        $this->assertEquals(
+            COMPLETION_COMPLETE,
+            $completion->get_data($cm2, false, $student->id)->completionstate
+        );
+        $this->assertTrue($DB->record_exists('course_completion_crit_compl', [
+            'course' => $course->id,
+            'userid' => $student->id,
+            'criteriaid' => $criteria2->id,
+        ]));
+
+        // The student must not lose course completion.
+        $this->assertTrue($completion->is_course_complete($student->id));
+
+        if ($keepsoriginalcompletion) {
+            $completionafter = new completion_completion(['course' => $course->id, 'userid' => $student->id]);
+            $this->assertEquals($completionbefore->timecompleted, $completionafter->timecompleted);
+            $coursecompletedevents = array_filter(
+                $events,
+                fn($event): bool => $event instanceof \core\event\course_completed,
+            );
+            $this->assertEmpty($coursecompletedevents);
+        }
+    }
+
+    /**
      * Tests delete_all_state() with ANY activity aggregation across unaffected, single-criterion, and multi-criterion users.
      */
     public function test_delete_all_state_any_activity_aggregation(): void {

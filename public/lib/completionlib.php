@@ -247,6 +247,12 @@ class completion_info {
     private $criteria;
 
     /**
+     * @var int Maximum number of user ids passed in a single IN () clause when deleting course completions,
+     * keeping each query well below the bound parameter limits of the supported databases.
+     */
+    private const DELETE_CHUNK_SIZE = 500;
+
+    /**
      * Return array of aggregation methods
      * @return array
      */
@@ -950,7 +956,9 @@ class completion_info {
     /**
      * Deletes completion state related to an activity for all users.
      *
-     * Intended for use only when the activity itself is deleted.
+     * Used by {@see reset_all_state()} when an activity's completion settings change. Activity completion
+     * and the activity's criteria completions are removed for every user, but course completion is only
+     * removed for users whose remaining completed criteria no longer meet the course completion requirements.
      *
      * @param stdClass|cm_info $cm Activity
      */
@@ -989,7 +997,6 @@ class completion_info {
      * The coursecompletion cache is invalidated after the transaction commits only for affected users.
      *
      * @param completion_criteria $acriteria The activity completion criterion being reset.
-     * @return void
      */
     private function delete_invalidated_course_completions(completion_criteria $acriteria): void {
         global $DB;
@@ -1014,16 +1021,16 @@ class completion_info {
             // When both overall and activity aggregation require ALL criteria, any user who completed
             // this activity criterion loses course completion. Preserve in-progress records and delete
             // completed ones before removing crit_compl rows.
-            $sql = "course = :course
-                    AND timecompleted IS NOT NULL
-                    AND userid IN (
-                        SELECT userid
-                          FROM {course_completion_crit_compl}
-                         WHERE course = :critcourse
-                           AND criteriaid = :criteriaid
-                           AND timecompleted IS NOT NULL
-                    )";
-            $DB->delete_records_select('course_completions', $sql, [
+            $select = "course = :course
+                       AND timecompleted IS NOT NULL
+                       AND userid IN (
+                           SELECT userid
+                             FROM {course_completion_crit_compl}
+                            WHERE course = :critcourse
+                              AND criteriaid = :criteriaid
+                              AND timecompleted IS NOT NULL
+                       )";
+            $DB->delete_records_select('course_completions', $select, [
                 'course' => $this->course_id,
                 'critcourse' => $this->course_id,
                 'criteriaid' => $acriteria->id,
@@ -1090,7 +1097,7 @@ class completion_info {
             }
 
             // Delete invalidated course completion records in chunks to respect DB parameter limits.
-            foreach (array_chunk($userstodelete, 500) as $chunk) {
+            foreach (array_chunk($userstodelete, self::DELETE_CHUNK_SIZE) as $chunk) {
                 [$insql, $inparams] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED);
                 $inparams['course'] = $this->course_id;
                 $DB->delete_records_select(
@@ -1113,21 +1120,20 @@ class completion_info {
         if ($purgeallcoursecompletioncache) {
             cache::make('core', 'coursecompletion')->purge();
         } else if (!empty($userstodelete)) {
-            $coursecompletioncache = cache::make('core', 'coursecompletion');
-            foreach (array_chunk($userstodelete, 500) as $chunk) {
-                $keys = array_map(
-                    fn($userid): string => "{$userid}_{$this->course_id}",
-                    $chunk,
-                );
-                $coursecompletioncache->delete_many($keys);
-            }
+            $keys = array_map(
+                fn($userid): string => "{$userid}_{$this->course_id}",
+                $userstodelete,
+            );
+            cache::make('core', 'coursecompletion')->delete_many($keys);
         }
     }
 
     /**
      * Checks whether a set of completed criterion IDs satisfies the course completion rules.
      *
-     * Mirrors the aggregation logic in {@see aggregate_completions()}.
+     * Applies the same aggregation rules as {@see aggregate_completions()}, but to the criteria returned by
+     * {@see get_criteria()}, which leaves out activity criteria for activities that are not in the course
+     * modinfo (such as activities of disabled modules). aggregate_completions() reads every criterion record.
      *
      * @param completion_criteria[] $allcriteria All completion criteria configured for the course.
      * @param array $completedcriteriaids Map of completed criterion ID => true.
